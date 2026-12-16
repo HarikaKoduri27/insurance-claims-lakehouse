@@ -84,9 +84,18 @@ def sha256_of(path: Path) -> str:
 
 
 def sniff_delimiter(path: Path) -> str:
+    """Pick the candidate delimiter that splits the header into the most fields.
+
+    Deterministic on purpose: csv.Sniffer guesses from row consistency and gives up
+    on exactly the malformed (ragged) files this check exists to reject.
+    """
     with path.open("r", encoding="utf-8-sig", newline="") as fh:
-        sample = fh.read(64_000)
-    return csv.Sniffer().sniff(sample, delimiters=";,\t|").delimiter
+        header = fh.readline()
+    counts = {d: header.count(d) for d in (";", ",", "\t", "|")}
+    best = max(counts, key=counts.get)
+    if counts[best] == 0:
+        raise VerificationError(f"{path.name}: no delimiter found in header")
+    return best
 
 
 def csv_shape(path: Path) -> dict:
