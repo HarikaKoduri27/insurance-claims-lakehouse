@@ -1,0 +1,73 @@
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[project]
+name = "claims-lakehouse"
+version = "0.1.0"
+description = "Insurance claims lakehouse on a real motor insurance portfolio: Delta medallion, SQL marts, frequency/cost models, data quality and governance."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.11"
+# Core deps only. Spark is an optional extra because Databricks serverless
+# already provides its own Spark runtime and must not have it reinstalled.
+dependencies = [
+    "requests>=2.32,<3",
+    "pandas>=2.2,<4",
+    "pyarrow>=17",
+    "openpyxl>=3.1,<4",
+]
+
+[project.optional-dependencies]
+spark = [
+    "pyspark==4.3.0",        # local + CI only; delta-spark 4.5.0 supports pyspark 4.1–4.3
+    "delta-spark==4.5.0",
+]
+ml = [
+    "scikit-learn>=1.5,<2",
+    "mlflow>=3.0,<4",
+]
+aws = [
+    "boto3>=1.35,<2",
+]
+dev = [
+    "pytest>=8,<10",
+    "ruff>=0.6",
+    "sqlfluff>=3,<5",
+    "moto[s3]>=5,<6",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/claims_lakehouse"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+markers = [
+    "spark: needs a local Spark + Delta session (runs in Docker/CI)",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+src = ["src", "tests", "scripts"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "S", "SIM"]
+ignore = [
+    "S101",  # assert is fine in tests
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S"]
+
+[tool.sqlfluff.core]
+dialect = "databricks"
+templater = "placeholder"
+max_line_length = 120
+
+[tool.sqlfluff.templater.placeholder]
+param_style = "dollar"
+catalog = "claims"
+schema = "silver"
