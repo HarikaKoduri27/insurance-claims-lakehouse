@@ -1,7 +1,8 @@
 # Data license and citation
 
-This repository's **code** is MIT licensed (see `LICENSE`). The **data** it
-processes is not part of this repository and is licensed separately.
+This repository's **code** (source, SQL, configuration and documentation) is
+MIT licensed (see `LICENSE`). The MIT license does **not** cover the source
+dataset: it is not part of this repository and is licensed separately.
 
 ## Source dataset
 
