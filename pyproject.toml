@@ -46,6 +46,7 @@ testpaths = ["tests"]
 pythonpath = ["src"]
 markers = [
     "spark: needs a local Spark + Delta session (runs in Docker/CI)",
+    "realdata: needs the downloaded source data in data/raw (skipped in CI)",
 ]
 
 [tool.ruff]
