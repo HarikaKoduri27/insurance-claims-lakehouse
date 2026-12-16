@@ -5,6 +5,12 @@ per contract (`ID`) per annual period. "Source meaning" quotes or paraphrases th
 publisher's variables file; anything beyond it is labelled *observed* (from
 [`data_profile.md`](data_profile.md)).
 
+**Terminology: `annual_premium`.** Silver renames the source `Premium` to `annual_premium`
+(earlier drafts used `net_premium`). It is the premium for the annual policy period after
+taxes, including internal and external expenses. It is **not earned premium**: no
+exposure-based earning is applied. The source's word "net" is not used because it
+would suggest a net-of-expenses figure.
+
 All amounts are in **euros** (Segura-Gisbert, Lledó & Pavía (2025), *European Actuarial Journal* 15:241–253, [doi:10.1007/s13385-024-00398-0](https://doi.org/10.1007/s13385-024-00398-0)).
 
 **Layers.** L = raw landing (byte-identical source lines), B = Bronze (source columns

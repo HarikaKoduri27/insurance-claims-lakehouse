@@ -44,7 +44,7 @@ model that includes `renewal_year` compared against one that does not.
 | Driver (derived, banded in Gold) | `age_at_period_start`, `driving_experience_years` |
 | Vehicle | `vehicle_age_years`, `power_hp` + `power_missing`, `cylinder_cc`, `weight_kg`, `length_m` (missing allowed), `doors`, `fuel_type` |
 | Strictly lagged history | `prior_claims_count`, `prior_claims_cost`, `prior_periods_observed`, `prior_policies_in_force`. Built from earlier periods of the same contract only; 0/null on the contract's first observed period, flagged by `prior_periods_observed = 0` |
-| Candidate, tested | `renewal_year` (DRIFT-001); `annual_premium` (ablation only, because it encodes the insurer's own pricing) |
+| Candidate, tested | `renewal_year` (DRIFT-001); `annual_premium` (premium after taxes incl. expenses, **not earned premium**; ablation only, because it encodes the insurer's own pricing) |
 
 **Excluded:**
 
