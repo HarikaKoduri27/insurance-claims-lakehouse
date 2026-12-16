@@ -1,0 +1,41 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  lint-and-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install
+        run: pip install ".[spark,ml,aws,dev]"
+
+      - name: Lint (ruff)
+        run: |
+          ruff check .
+          ruff format --check .
+
+      - name: Lint SQL (sqlfluff)
+        run: |
+          if [ -d sql ]; then sqlfluff lint sql/; else echo "no sql/ yet"; fi
+
+      # CI never downloads the real dataset: tests use synthetic fixtures only.
+      - name: Tests
+        run: pytest -q
