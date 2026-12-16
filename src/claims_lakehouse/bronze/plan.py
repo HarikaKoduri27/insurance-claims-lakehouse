@@ -299,7 +299,7 @@ def reconcile(
         "bronze_quarantine_rows": q_bronze,
         "landing_rejected_rows": rejected,
         "batches_landed": len(batches),
-        "batches_in_bronze": sum(1 for b in batches if b["bronze_rows"] > 0),
+        "batches_in_bronze": sum(1 for b in batches if b["batch_id"] in raw),
         "bronze_batches_without_landing": orphan_ids,
         "equation": "source_rows = bronze_rows + bronze_quarantine_rows + landing_rejected_rows",
         "balanced": (

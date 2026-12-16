@@ -106,7 +106,7 @@ def test_audit_columns_present_and_populated(spark, tmp_path):
     metas = {
         t.batch_id
         for t in plan.discover_tasks(tmp_path / "landing")
-        if t.table is POLICY_PERIOD_RAW
+        if t.table is POLICY_PERIOD_RAW and t.expected_rows > 0
     }
     assert {r["batch_id"] for r in df.select("batch_id").distinct().collect()} == metas
     assert dict(df.dtypes)["ingested_at"] == "timestamp"
@@ -160,6 +160,17 @@ def test_lost_checkpoints_recover_without_duplicates(spark, tmp_path):
     assert table(spark, tmp_path).count() == n
     cp = Checkpoint.load(tmp_path / "lakehouse" / "_checkpoints", POLICY_PERIOD_RAW)
     assert cp.entries and {e["status"] for e in cp.entries.values()} == {"recovered"}
+    # months whose rows were all quarantined land 0 rows; they are recovered too
+    assert any(e["rows"] == 0 for e in cp.entries.values())
+
+
+def test_zero_row_batch_is_recorded_in_delta_history(spark, tmp_path):
+    land_fixture(tmp_path)
+    report = bronze(spark, tmp_path)
+    empty = [b for b in report["batches"] if b["landed_rows"] == 0]
+    assert empty and all(b["balanced"] for b in empty)  # all-quarantined months
+    target = Target.for_table(settings_for(tmp_path), POLICY_PERIOD_RAW)
+    assert {b["batch_id"] for b in empty} <= target.committed_batch_ids(spark)
 
 
 def test_crash_after_commit_before_checkpoint_is_recovered(spark, tmp_path, monkeypatch):

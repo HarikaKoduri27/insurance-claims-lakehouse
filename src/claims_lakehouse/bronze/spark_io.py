@@ -80,13 +80,28 @@ class Target:
             return spark.table(self.fqn)
         return spark.read.format("delta").load(self.location)
 
-    def append(self, df, txn_app_id: str, merge_schema: bool) -> None:
+    def delta_table(self, spark):
+        from delta.tables import DeltaTable
+
+        if self.location is None:
+            return DeltaTable.forName(spark, self.fqn)
+        return DeltaTable.forPath(spark, self.location)
+
+    def committed_batch_ids(self, spark) -> set[str]:
+        """batch_ids recorded in the Delta commit log (covers batches with 0 rows)."""
+        history = self.delta_table(spark).history().select("userMetadata").collect()
+        return {r["userMetadata"] for r in history if r["userMetadata"]}
+
+    def append(self, df, txn_app_id: str, merge_schema: bool, batch_id: str) -> None:
         writer = (
             df.write.format("delta")
             .mode("append")
             # Delta idempotent write: a repeated (appId, version) commit is skipped.
             .option("txnAppId", txn_app_id)
             .option("txnVersion", 0)
+            # The batch_id is stored in the commit itself, so a batch with 0 rows
+            # (a month whose rows were all quarantined) is still recorded as done.
+            .option("userMetadata", batch_id)
             .option("mergeSchema", "true" if merge_schema else "false")
         )
         if self.location is None:
@@ -100,7 +115,11 @@ def source_columns_of(df) -> list[str]:
 
 
 def existing_state(spark, target: Target) -> tuple[list[str] | None, dict[str, dict], set[str]]:
-    """(current source columns, per-batch counts, record origins) of an existing table."""
+    """(current source columns, per-batch counts, record origins) of an existing table.
+
+    Per-batch counts come from the rows themselves; batches committed with 0 rows are
+    added from the Delta commit log with a count of 0.
+    """
     if not target.exists(spark):
         return None, {}, set()
     from pyspark.sql import functions as F
@@ -115,6 +134,8 @@ def existing_state(spark, target: Target) -> tuple[list[str] | None, dict[str, d
         )
         .collect()
     }
+    for batch_id in target.committed_batch_ids(spark) - set(counts):
+        counts[batch_id] = {"rows": 0, "rescued_rows": 0}
     origins = {r["record_origin"] for r in df.select("record_origin").distinct().collect()}
     return source_columns_of(df), counts, origins
 

@@ -126,7 +126,12 @@ def handle_microbatch(spark, settings: Settings, table: BronzeTable, landing_roo
             raise plan.IntegrityError(
                 f"{task.batch_id}: parsed {rows} rows, landing metadata says {task.expected_rows}"
             )
-        target.append(df, f"{table.name}:{task.batch_id}", merge_schema=decision.evolves)
+        target.append(
+            df,
+            f"{table.name}:{task.batch_id}",
+            merge_schema=decision.evolves,
+            batch_id=task.batch_id,
+        )
         df.unpersist()
 
         if decision.evolves:
