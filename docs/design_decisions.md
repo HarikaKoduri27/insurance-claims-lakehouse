@@ -290,5 +290,12 @@ manual-only.
 - The real-data Delta run (`tests/test_bronze_realdata.py`) is **pending** Docker or
   another Linux environment with the data.
 
-**Trade-off.** Downloading third-party Hadoop binaries onto the host was rejected
-(unverified executables).
+- The pre-flight checks inputs: schema, checksums and expected reconciliation. It is
+  **not** a Spark parse or a Delta commit. Until the real-data test passes, 105,457 is an
+  expected Bronze count, not an ingested one. The two kinds of evidence are kept
+  separate in [bronze.md](bronze.md#real-data-status-step-5-pre-flight-done-delta-write-pending),
+  which also lists the commands that complete the run.
+
+**Not done, on purpose.** No unverified Hadoop executables (`winutils`) are downloaded
+onto the host, and Docker Desktop is not factory-reset; existing images and containers
+are kept. Docker is being repaired separately.

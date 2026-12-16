@@ -49,8 +49,8 @@ flowchart LR
 | 1 | SQL | Silver/Gold `.sql` transformations, star-schema DDL, claims-ratio and frequency/severity queries | Planned |
 | 2 | Python | Download + checksum verification, PySpark ingest, data-quality checks, ML, pytest | In progress: verified download, source profiling, env-var config, landing/replay and Bronze packages, 82 tests (CI runs 75, including 18 Spark/Delta tests; the 7 real-data tests need the downloaded data) |
 | 3 | AWS | Terraform S3 + least-privilege IAM, Lambda file validator, env-var config | Planned |
-| 4 | Data pipelines | Lakeflow Job with dependencies/retries/alerts, incremental replay, idempotent reruns | In progress: renewal-month replay with idempotent batches and ledger ([`land`](src/claims_lakehouse/land)); checkpointed `availableNow` Bronze ingestion with three-layer idempotency, out-of-order and crash-recovery tests ([`bronze`](src/claims_lakehouse/bronze)). Tested in CI on synthetic fixtures; **the real-data Delta run is pending** (see [DD-018](docs/design_decisions.md#dd-018--where-spark-runs-ci-and-docker-not-the-windows-host)). No orchestration (Lakeflow Job) yet |
-| 5 | Databricks | Delta medallion, Unity Catalog names, Auto Loader, Asset Bundle, SQL dashboard | In progress: Bronze Delta tables named `claims.bronze.*` (Delta OSS, CI-tested). Auto Loader entry point written but **not yet run on Databricks**. Unity Catalog not configured |
+| 4 | Data pipelines | Lakeflow Job with dependencies/retries/alerts, incremental replay, idempotent reruns | In progress. **Done:** renewal-month replay with idempotent batches and ledger ([`land`](src/claims_lakehouse/land)); Bronze implementation, a checkpointed `availableNow` ingestion with three-layer idempotency ([`bronze`](src/claims_lakehouse/bronze)); 18 Spark/Delta tests passing in CI on synthetic fixtures. **Pending:** real-data Delta ingestion. A pre-flight of the real landed data passed (checksums, schema, expected 105,457 + 98 quarantined + 0 rejected = 105,555), but no real record has been written to Delta yet ([status](docs/bronze.md#real-data-status-step-5-pre-flight-done-delta-write-pending)). Orchestration (Lakeflow Job) not started |
+| 5 | Databricks | Delta medallion, Unity Catalog names, Auto Loader, Asset Bundle, SQL dashboard | In progress. **Done:** Bronze Delta tables named `claims.bronze.*`, tested with Delta Lake OSS in CI. **Not yet deployed or tested on Databricks:** the Auto Loader entry point (written only) and Unity Catalog (not configured) |
 | 6 | AI / ML | Frequency (Poisson) and annual cost (Tweedie) models, time-based split, MLflow, drift check | Planned ([feature and target plan](docs/ml_plan.md)) |
 | 7 | Data quality | Quarantine with reasons, dedup, CDC MERGE, SCD2 history, reconciliation report | In progress: quarantine with reason codes, reject path, duplicate counts, batch-level reconciliation at landing; landing→Bronze reconciliation recounted from the Delta tables, rescued malformed lines, schema drift gate |
 | 8 | Snowflake | Gold export, stage + `COPY INTO`, masking and row-access policies | Planned |
@@ -119,6 +119,8 @@ python -m claims_lakehouse.bronze   # rerun: ingests nothing, still balanced
 
 Tables are written under `LAKEHOUSE_DIR/<catalog>/bronze/<table>` and the reconciliation
 under `LAKEHOUSE_DIR/_control/`. See [`docs/bronze.md`](docs/bronze.md).
+Real-data Delta validation has not run yet. The commands to complete it are in
+[`docs/bronze.md`](docs/bronze.md#completing-b).
 
 Outputs land under `data/landing/` (git-ignored). The batch ledger and reconciliation
 files are in `data/landing/_control/`. The landing layout is described in

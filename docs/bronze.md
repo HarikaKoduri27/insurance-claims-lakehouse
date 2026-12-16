@@ -111,9 +111,97 @@ Delta tables after every run (not from the checkpoint):
 - overall: `source_rows = bronze_rows + bronze_quarantine_rows + landing_rejected_rows`;
 - Bronze batches with no landing batch are listed and make the report unbalanced.
 
-Quarantined rows (98 in the real data) are **not** dropped and not mixed into
+Quarantined rows (98 at landing in the real data) are **not** dropped and not mixed into
 `policy_period_raw`. They are kept in `policy_period_quarantine` with their reason codes,
 so the equation balances and Silver can decide on them explicitly.
+
+## Real-data status (step 5): pre-flight done, Delta write pending
+
+Two kinds of evidence are kept separate here. Only the second one would show that real
+records are in Delta, and **it has not run yet**.
+
+### A. Pre-flight validation on the real landed data (done, no Spark, no Delta)
+
+Run on 2026-12-16 on the Windows host, against `data/landing/` from step 4. It used
+the engine-free Bronze code (`plan.discover_tasks`, `plan.verify_file`,
+`plan.schema_gate`) plus Bronze's split rule written in plain Python.
+
+| Check | Result |
+|---|---|
+| Landed files discovered | 68 (37 policy-period batches, their quarantine files, 1 claim-type sample) |
+| SHA-256 of every landed file vs. landing metadata | all match |
+| Schema gate (header vs. contract) | passed for all 3 tables, no drift |
+| Lines per batch vs. landing metadata | all match |
+| Lines expected in `policy_period_raw` | 105,457 |
+| Lines expected in `policy_period_quarantine` | 98 (January 2018: 24) |
+| Rejected at landing | 0 |
+| Equation (expected) | 105,555 = 105,457 + 98 + 0 |
+| Lines whose field count differs from the header (would go to `_rescued_data`) | 0 |
+| Literal `NA` values that Bronze will keep as `"NA"` | `Length` 10,329; `Type_fuel` 1,764 |
+| Empty values that Bronze will keep as `""` | `Date_lapse` 70,408 |
+| Lines expected in `claim_type_sample_raw` | 7,366 (132 duplicates kept) |
+
+This shows that the inputs are intact and the numbers *should* reconcile. It does **not**
+show that Spark parsed them or that Delta committed them.
+
+### B. Spark + Delta ingestion of the real data (pending)
+
+| Check | Status |
+|---|---|
+| 105,457 rows committed to `claims.bronze.policy_period_raw` | **Not yet run** |
+| 98 rows committed to `claims.bronze.policy_period_quarantine` | **Not yet run** |
+| 7,366 rows committed to `claims.bronze.claim_type_sample_raw` | **Not yet run** |
+| Reconciliation recounted from the Delta tables | **Not yet run** |
+| Rerun ingests nothing | **Not yet run** |
+
+These are the assertions in `tests/test_bronze_realdata.py`. Until that test passes in a
+Spark environment, the 105,457 figure is an *expected* count, not an ingested one.
+Why it has not run: DD-018. Spark cannot write on the Windows host without Hadoop
+binaries; Docker Desktop is not responding; GitHub-hosted runners get HTTP 403 from the
+data source.
+
+What *is* verified with Spark + Delta: all 18 Spark tests on synthetic fixtures, in CI
+(`.github/workflows/ci.yml`, `REQUIRE_SPARK=1`).
+
+### Completing B
+
+**With Docker Desktop** (PowerShell, from the repository root; `data/` is mounted into
+the container, never copied into the image):
+
+```powershell
+docker build -t claims-lakehouse .
+docker run --rm claims-lakehouse pytest -q -rs
+docker run --rm -v "${PWD}/data:/app/data" claims-lakehouse pytest -q -rs -m realdata
+docker run --rm -v "${PWD}/data:/app/data" claims-lakehouse python -m claims_lakehouse.bronze
+docker run --rm -v "${PWD}/data:/app/data" claims-lakehouse python -m claims_lakehouse.bronze
+```
+
+1. Build the image.
+2. Run the full suite. With `REQUIRE_SPARK=1` set in the image, the Spark tests must run.
+3. Run the real-data landing and Bronze tests in a temporary directory. They write
+   `data/evidence/bronze_reconciliation_realdata.json`.
+4. Optional: ingest into `data/lakehouse/` and print the reconciliation.
+5. Repeat step 4: it must ingest nothing and stay balanced.
+
+**With a Linux Spark environment** (e.g. Ubuntu 24.04 in WSL; Python 3.11+ and Java 17):
+
+```bash
+sudo apt-get update && sudo apt-get install -y python3-venv openjdk-17-jre-headless
+git clone https://github.com/HarikaKoduri27/insurance-claims-lakehouse.git
+cd insurance-claims-lakehouse
+python3 -m venv .venv && . .venv/bin/activate
+pip install -e ".[spark,dev]"
+python scripts/download_data.py
+REQUIRE_SPARK=1 pytest -q -rs
+REQUIRE_SPARK=1 pytest -q -rs -m realdata
+```
+
+`download_data.py` verifies the pinned SHA-256 hashes and row counts. Raw data stays in
+the git-ignored `data/` folder.
+
+**Pass criteria:** `test_bronze_realdata.py` passes 3 of 3 (105,457 / 98 / 0 / 37
+batches / 7,366, every batch balanced, rerun ingests nothing). Only then may the
+README say that real-data Delta ingestion is complete.
 
 ## Running
 
