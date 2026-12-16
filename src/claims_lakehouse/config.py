@@ -7,6 +7,7 @@ here: cloud credentials come from the platform's own login (AWS/Databricks CLI).
 from __future__ import annotations
 
 import os
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date
@@ -49,6 +50,9 @@ class Settings:
     uc_volume: str
     s3_bucket: str
     aws_region: str
+    lakehouse_dir: Path = Path("data/lakehouse")
+    checkpoint_dir: Path = Path("data/lakehouse/_checkpoints")
+    bronze_schema: str = "bronze"
 
     @classmethod
     def from_env(
@@ -79,6 +83,13 @@ class Settings:
         except ValueError as exc:
             raise ConfigError(f"DATA_CUTOFF_DATE must be YYYY-MM-DD: {exc}") from exc
 
+        lakehouse_dir = Path(get("LAKEHOUSE_DIR", str(data_dir / "lakehouse")))
+        identifier = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+        for key, value in (("UC_CATALOG", get("UC_CATALOG", "claims")),
+                           ("BRONZE_SCHEMA", get("BRONZE_SCHEMA", "bronze"))):  # fmt: skip
+            if not identifier.match(value):
+                raise ConfigError(f"{key} must be a plain SQL identifier, got {value!r}")
+
         return cls(
             run_target=run_target,
             storage=storage,
@@ -90,4 +101,7 @@ class Settings:
             uc_volume=get("UC_VOLUME", "raw_files"),
             s3_bucket=s3_bucket,
             aws_region=get("AWS_REGION", "eu-west-1"),
+            lakehouse_dir=lakehouse_dir,
+            checkpoint_dir=Path(get("CHECKPOINT_DIR", str(lakehouse_dir / "_checkpoints"))),
+            bronze_schema=get("BRONZE_SCHEMA", "bronze"),
         )
