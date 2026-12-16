@@ -63,7 +63,7 @@ landing/
 
 | Table | Grain | Contents |
 |---|---|---|
-| `bronze.policy_period_raw` | source row | All 30 source columns **as strings**, exactly as landed (including `N_claims_history`, `R_Claims_history`), plus audit columns and `renewal_year`, `renewal_month` |
+| `bronze.policy_period_raw` | source row | All 30 source columns **as strings**, exactly as landed (including the Bronze-only `N_claims_history`, `R_Claims_history`, `Seniority`, `Max_policies`, `Max_products`, `Payment`), plus audit columns |
 | `bronze.policy_period_quarantine` | quarantined source row | Same columns + `dq_reason_codes` |
 | `bronze.claim_type_sample_raw` | source row | 4 source columns as strings + audit columns (duplicates still present) |
 
@@ -73,10 +73,10 @@ Access: data engineers only. Bronze holds exact personal dates.
 
 | Table | Grain / key | Logic |
 |---|---|---|
-| `silver.policy_period` | `contract_id, period_start_date` | Typed and renamed per the dictionary. Derived: `is_mature`, `lapsed_at_renewal`, `lapse_in_period`, `observed_end_date`, `exposure_years`, `period_seq`, `is_new_business`, ages, `vehicle_age_years`, `power_missing`, lagged `prior_*` features. Loaded incrementally per batch with `MERGE` on the key (reruns are no-ops). Exact `birth_date`/`licence_date` are **not** stored here; only the derived ages. |
+| `silver.policy_period` | `contract_id, period_start_date` | Typed and renamed per the dictionary. Source columns that are Bronze-only (DD-007, DD-008) are dropped here. Derived: `is_mature`, `lapsed_at_renewal`, `lapse_in_period`, `observed_end_date`, `exposure_years`, `period_seq`, `is_new_business`, ages, `vehicle_age_years`, `power_missing`, lagged `prior_*` features. Loaded incrementally per batch with `MERGE` on the key (reruns are no-ops). Exact `birth_date`/`licence_date` are **not** stored here; only the derived ages. |
 | `restricted.policyholder_dates` | `contract_id` | Exact `birth_date`, `licence_date`. Unity Catalog column masks; readable only by the `pii_reader` group. |
-| `silver.contract_current` | `contract_id` | Latest state of each contract, upserted with `MERGE` as batches arrive (current premium, policies in force, lapse status). Demonstrates CDC-style upsert. Deletes and out-of-order updates are tested with synthetic fixtures only. |
-| `silver.dim_contract_scd2` | `contract_id, valid_from` | SCD Type 2 on the attributes that really change across renewals: `net_premium`, `policies_in_force`, `lapse_count`. Columns `valid_from`, `valid_to`, `is_current`. |
+| `silver.contract_current` | `contract_id` | Latest state of each contract, upserted with `MERGE` as batches arrive (current annual premium, policies in force, lapse status). Demonstrates CDC-style upsert. Deletes and out-of-order updates are tested with synthetic fixtures only. |
+| `silver.dim_contract_scd2` | `contract_id, valid_from` | SCD Type 2 on the attributes that really change across renewals: `annual_premium`, `policies_in_force`, `lapse_count`. Columns `valid_from`, `valid_to`, `is_current`. |
 | `silver.claim_type_sample` | `contract_id, claim_type, claims_cost_year, claims_cost_by_type` | Exact duplicates removed (132, counted in reconciliation). Labelled `is_sample = true`. **Never joined to the policy-period fact.** |
 
 ## Gold (planned)
@@ -85,7 +85,7 @@ Star schema. Only banded personal and vehicle attributes, with no exact dates.
 
 | Table | Type | Contents |
 |---|---|---|
-| `gold.fact_policy_period` | fact, one row per period | Keys to dimensions; `net_premium`, `claims_cost`, `claims_count`, `exposure_years`, `is_mature`, `lapsed_at_renewal`, model outputs (`predicted_frequency`, `predicted_claims_cost`, `ave_ratio`, `model_version`) |
+| `gold.fact_policy_period` | fact, one row per period | Keys to dimensions; `annual_premium`, `claims_cost` (euros), `claims_count`, `exposure_years`, `is_mature`, `lapsed_at_renewal`, model outputs (`predicted_frequency`, `predicted_claims_cost`, `ave_ratio`, `model_version`) |
 | `gold.dim_contract` | dimension | `contract_key`, `risk_type`, `area`, `distribution_channel`, `has_second_driver`, `is_new_business`, `age_band`, `experience_band` |
 | `gold.dim_vehicle` | dimension | `vehicle_key`, `vehicle_age_band`, `power_band`, `vehicle_value_band`, `fuel_type`, `doors` |
 | `gold.dim_date` | dimension | Calendar for period start and end dates |

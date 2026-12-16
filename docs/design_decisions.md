@@ -82,7 +82,7 @@ transformation is visible and explainable.
 ## DD-006 · Honest naming of metrics and models
 
 **Decision.** "Claims ratio" (not "loss ratio"), because the source premium is the
-annual period premium, not earned premium. "Policy review queue" (not "fraud
+annual period premium after taxes and including expenses, not earned premium. "Policy review queue" (not "fraud
 queue"). "Frequency and cost models" (not "fraud model"). Definitions and limits
 live in [`metric_definitions.md`](metric_definitions.md).
 
@@ -104,14 +104,15 @@ data dictionary, and never use them as features. Build strictly lagged features
 instead (`prior_*`, from earlier periods of the same contract only). A test must prove
 that changing a later period cannot change an earlier period's lagged features.
 
-## DD-008 · Other end-of-data snapshots are excluded from the main model
+## DD-008 · Other end-of-data snapshots are Bronze-only (approved)
 
 **Evidence.** `Seniority`, `Max_policies`, `Max_products` and `Payment` ("last payment
 method") are also constant across all periods of a contract, although seniority
 should grow each year. They are measured once, apparently at the end of observation.
 
-**Decision.** Treat them as look-ahead-risk snapshots: not in the main feature set;
-at most an ablation run, reported separately. `Lapse` (cancellations in the current
+**Decision (approved).** Treat them as potential end-of-data snapshots under the same
+look-ahead logic as the claims-history columns: kept in Bronze only, never carried
+into Silver features, never used as ML features. `Lapse` (cancellations in the current
 year) describes the outcome period and is excluded. `Value_vehicle` is a 31/12/2019
 market value (after the data period): excluded from ML features unless a documented
 justification is approved; banded for display only.
@@ -125,6 +126,10 @@ be expected from the exposure alone, which points to claims not yet recorded.
 Periods that ended before the cut-off (2017Q3 → 0.41, 2017Q4 → 0.41) do not show the
 drop.
 
+**Documentary support.** Segura-Gisbert, Lledó & Pavía (2025), *European Actuarial Journal* 15:241–253, [doi:10.1007/s13385-024-00398-0](https://doi.org/10.1007/s13385-024-00398-0) report that the database was extracted in 2019
+and that recent claims are subject to run-off: their reserves and payments were still
+developing. This is consistent with the observed drop.
+
 **Decision.** `is_mature = (Date_next_renewal <= 2018-12-31)`. All 35,815
 2018-renewal periods are immature. They stay in every layer, flagged, and are shown
 separately (greyed) in dashboards. Model training and evaluation use mature periods
@@ -134,8 +139,8 @@ only.
 
 **Evidence.** 14,432 rows have `Date_lapse = Date_last_renewal`. Every one is the
 last period of its contract, 99.9% have `Lapse ≥ 1`, and only 0.39% have any claim,
-against 18.6% for all rows. They still carry 4.87M premium and 20,681 claim cost
-(monetary units). The pattern fits a contract that was terminated on its renewal date,
+against 18.6% for all rows. They still carry 4.87M euros of premium and 20,681 euros of claim
+cost. The pattern fits a contract that was terminated on its renewal date,
 so the period did not run. The source does not document this.
 
 **Decision.** Flag `lapsed_at_renewal`, set exposure to 0, and exclude these rows from
@@ -153,12 +158,22 @@ claiming period barely moves (872 → 824). See [`drift_log.md`](drift_log.md).
 **Decision.** Record it as observed drift with no assumed cause. Renewal year is a
 *candidate* feature, tested by comparison, not assumed to explain the change.
 
-## DD-012 · Currency and definitions stay unconfirmed
+## DD-012 · Currency and monetary definitions (resolved)
 
-**Decision.** All amounts are labelled "Monetary units (currency not stated in
-source)". `Premium` is described as net premium with an unconfirmed definition; the
-reserve treatment of `Cost_claims_year` is unconfirmed. No currency symbol is used
-anywhere until documentary evidence is found.
+**Source.** Segura-Gisbert, Lledó & Pavía (2025), *European Actuarial Journal* 15:241–253, [doi:10.1007/s13385-024-00398-0](https://doi.org/10.1007/s13385-024-00398-0).
+
+**Decision.**
+- All amounts are in **euros**. The word "euros" is used, not a symbol.
+- `Premium` → Silver `annual_premium`: premium **after taxes, including internal and
+  external expenses**. Not earned premium. The metric stays named **claims ratio**, never
+  loss ratio.
+- `Cost_claims_year` → Silver `claims_cost`: **payments plus reserves**, described as an
+  incurred-like claim cost, not paid claims.
+- The paper's definition of `R_Claims_history` does not change DD-007: Bronze only, no
+  ML use.
+
+*History:* until this evidence was supplied, amounts were labelled "monetary units
+(currency not stated in source)" (step 3 and 4 documents).
 
 ## DD-013 · The claim-type file stays a separate sample table
 

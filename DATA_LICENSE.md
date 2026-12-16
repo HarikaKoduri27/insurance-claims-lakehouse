@@ -15,6 +15,7 @@ dataset: it is not part of this repository and is licensed separately.
 | DOI | [10.17632/5cxyb5fp4f.2](https://doi.org/10.17632/5cxyb5fp4f.2) |
 | License | [Creative Commons Attribution 4.0 International (CC BY 4.0)](https://creativecommons.org/licenses/by/4.0/) |
 | Coverage | Non-life motor insurance portfolio, Spain, November 2015 – December 2018 |
+| Variable definitions | Variables file in the dataset; monetary definitions from Segura-Gisbert, Lledó & Pavía (2025), *European Actuarial Journal* 15:241–253, [doi:10.1007/s13385-024-00398-0](https://doi.org/10.1007/s13385-024-00398-0) |
 | Size (as published) | 105,555 rows × 30 columns (to be verified on download, see `data/manifest.json`) |
 
 ### Citation

@@ -185,7 +185,7 @@ def profile(data_dir: Path) -> str:  # a linear report is clearest here
     )
 
     # --- money
-    w("## 4. Premium and claim cost\n")
+    w("## 4. Premium and claim cost (euros)\n")
     q = [0.01, 0.25, 0.5, 0.75, 0.99]
     claimants = df[df.Cost_claims_year > 0]
     money = pd.DataFrame(
@@ -210,9 +210,9 @@ def profile(data_dir: Path) -> str:  # a linear report is clearest here
         f"- Portfolio claims ratio, all rows: SUM(cost)/SUM(premium) = **{df.Cost_claims_year.sum() / df.Premium.sum():.4f}**"
     )
     w(
-        '- Definitions in the source files: `Premium` = "Net premium amount associated with the policy during the '
+        '- Definitions: amounts are in **euros**. Variables file: `Premium` = "Net premium amount associated with the policy during the '
         'current year"; `Cost_claims_year` = "Total cost of claims ... during the current year". '
-        '**Not stated:** currency, what "net" excludes, and whether cost is paid or incurred (reserves).\n'
+        'Per Segura-Gisbert, Lledó & Pavía (2025, European Actuarial Journal, doi:10.1007/s13385-024-00398-0): premium is after taxes and includes internal and external expenses (not earned premium); claim cost is payments plus reserves (incurred-like).\n'
     )
 
     # --- leakage

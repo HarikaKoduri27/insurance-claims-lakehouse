@@ -64,6 +64,13 @@ flowchart LR
   vehicle insurance portfolio* (Version 2). Mendeley Data.
   https://doi.org/10.17632/5cxyb5fp4f.2 — licensed
   [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+- **Monetary definitions:** all amounts are in **euros**. Premium is the annual premium
+  after taxes, including internal and external expenses (not earned premium), so the
+  project reports a **claims ratio**, not a loss ratio. Claim cost is payments plus
+  reserves (incurred-like). Source: Segura-Gisbert, Lledó & Pavía (2025), *European
+  Actuarial Journal* 15:241–253, https://doi.org/10.1007/s13385-024-00398-0. The data was
+  extracted in 2019 and recent claims were still developing, so 2018 periods are
+  flagged immature.
 - **Changes:** records are replayed in time order, standardized, validated,
   aggregated, modelled, and personal date fields are masked or banded. Full
   details in [`DATA_LICENSE.md`](DATA_LICENSE.md).

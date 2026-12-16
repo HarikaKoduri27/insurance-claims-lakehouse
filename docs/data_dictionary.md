@@ -5,7 +5,7 @@ per contract (`ID`) per annual period. "Source meaning" quotes or paraphrases th
 publisher's variables file; anything beyond it is labelled *observed* (from
 [`data_profile.md`](data_profile.md)).
 
-All amounts: **monetary units (currency not stated in source)**.
+All amounts are in **euros** (Segura-Gisbert, Lledó & Pavía (2025), *European Actuarial Journal* 15:241–253, [doi:10.1007/s13385-024-00398-0](https://doi.org/10.1007/s13385-024-00398-0)).
 
 **Layers.** L = raw landing (byte-identical source lines), B = Bronze (source columns
 as delivered, as strings, plus audit columns), S = Silver (typed, renamed), G = Gold.
@@ -25,25 +25,25 @@ dashboards.
 | `Date_birth` | `birth_date` | date | Insured's date of birth | band | ✅ as `age_at_period_start` | **Personal data.** Exact value only in B/S, masked in Unity Catalog. Gold gets `age_band` |
 | `Date_driving_licence` | `licence_date` | date | Date the driving licence was issued | band | ✅ as `driving_experience_years` | **Personal data.** As above. DQ: 31 rows after `Date_last_renewal` → quarantined `LICENCE_AFTER_RENEWAL` |
 | `Distribution_channel` | `distribution_channel` | string (`agent`/`broker`) | 0 agent, 1 insurance broker | ✅ | ✅ | |
-| `Seniority` | `seniority_years_snapshot` | int | Total years with the insurer | ✅ | ⛔ snapshot | *Observed:* constant across a contract's periods → end-of-data snapshot, look-ahead risk (DD-008) |
+| `Seniority` | *(Bronze only)* | — | Total years with the insurer | ⛔ | ⛔ **snapshot** | *Observed:* constant across a contract's periods → potential end-of-data snapshot, look-ahead risk. Bronze only (DD-008, approved) |
 | `Policies_in_force` | `policies_in_force` | int | Policies held during the reference period | ✅ | ✅ lagged only | Varies by period. Only the previous period's value is used (`prior_policies_in_force`) |
-| `Max_policies` | `max_policies_snapshot` | int | Maximum policies ever held | ✅ | ⛔ snapshot | Constant per contract; "ever" includes the future |
-| `Max_products` | `max_products_snapshot` | int | Maximum products held at the same time | ✅ | ⛔ snapshot | Constant per contract |
+| `Max_policies` | *(Bronze only)* | — | Maximum policies ever held | ⛔ | ⛔ **snapshot** | Constant per contract; "ever" includes the future. Bronze only (DD-008) |
+| `Max_products` | *(Bronze only)* | — | Maximum products held at the same time | ⛔ | ⛔ **snapshot** | Constant per contract. Bronze only (DD-008) |
 | `Lapse` | `lapse_count` | int | Policies cancelled in the current year of maturity | ✅ | ⛔ concurrent | Describes the outcome period. Lagged use only after review |
 | `Date_lapse` | `contract_lapse_date` | date | Contract termination date | ✅ | ⛔ outcome | *Observed:* one date per contract, repeated on every row. Drives `lapsed_at_renewal` and exposure |
-| `Payment` | `payment_frequency_snapshot` | string (`annual`/`half_yearly`) | Last payment method: 1 half-yearly, 0 annual | ✅ | ⛔ snapshot | "Last" method, constant per contract → look-ahead risk |
-| `Premium` | `net_premium` | decimal(12,2) | "Net premium amount associated with the policy during the current year" | ✅ | candidate | Monetary units. What "net" excludes is **unconfirmed**. Feature only via ablation (it encodes the insurer's own pricing) |
-| `Cost_claims_year` | `claims_cost` | decimal(14,2) | Total cost of claims during the current year | ✅ | 🎯 cost | Monetary units. Paid vs. incurred / reserves: **unconfirmed** |
+| `Payment` | *(Bronze only)* | — | Last payment method: 1 half-yearly, 0 annual | ⛔ | ⛔ **snapshot** | "Last" method, constant per contract → look-ahead risk. Bronze only (DD-008) |
+| `Premium` | `annual_premium` | decimal(12,2) | Variables file: "Net premium amount associated with the policy during the current year". Per the EAJ paper: premium **after taxes, including internal and external expenses**; **not earned premium** | ✅ | candidate | Euros. Feature only via ablation (it encodes the insurer's own pricing) |
+| `Cost_claims_year` | `claims_cost` | decimal(14,2) | Total cost of claims during the current year. Per the EAJ paper: **payments plus reserves**, i.e. an incurred-like cost, not paid claims | ✅ | 🎯 cost | Euros. Recent periods still have claims run-off (DD-009) |
 | `N_claims_year` | `claims_count` | int | Number of claims during the current year | ✅ | 🎯 frequency | |
-| `N_claims_history` | *(Bronze only)* | — | Claims over the whole life of the policy | ⛔ | ⛔ **leakage** | End-of-data snapshot that includes current and future periods (DD-007). Not carried past Bronze |
-| `R_Claims_history` | *(Bronze only)* | — | Claims ÷ whole years in force | ⛔ | ⛔ **leakage** | As above |
+| `N_claims_history` | *(Bronze only)* | — | Claims over the whole life of the policy | ⛔ | ⛔ **leakage** | End-of-data snapshot that includes current and future periods (DD-007). Bronze only |
+| `R_Claims_history` | *(Bronze only)* | — | Claims ÷ whole years in force | ⛔ | ⛔ **leakage** | As above. The paper's definition does not change this: it is built from the same history count (DD-007). Bronze only |
 | `Type_risk` | `risk_type` | string | 1 motorbike, 2 van, 3 passenger car, 4 agricultural | ✅ | ✅ | Line-of-business dimension |
 | `Area` | `area` | string (`rural`/`urban`) | 0 rural, 1 urban (>30,000 inhabitants) | ✅ | ✅ | |
 | `Second_driver` | `has_second_driver` | boolean | 1 if several regular drivers declared | ✅ | ✅ | Constant per contract; treated as a declaration made at contract start |
 | `Year_matriculation` | `registration_year` | int | Year the vehicle was registered | band | ✅ as `vehicle_age_years` | Quasi-identifier with other vehicle fields |
 | `Power` | `power_hp` | int | Horsepower | band | ✅ | **Structural gap:** 0 on 1,764 motorbike/agricultural rows (not quarantined) → null + `power_missing` flag in Silver |
 | `Cylinder_capacity` | `cylinder_cc` | int | Cylinder capacity | band | ✅ | |
-| `Value_vehicle` | `vehicle_value_2019` | decimal(12,2) | Market value **on 31/12/2019** | band | ⛔ look-ahead | Measured after the data period. Banded for display; excluded from ML unless a documented justification is approved |
+| `Value_vehicle` | `vehicle_value_2019` | decimal(12,2) | Market value **on 31/12/2019** | band | ⛔ **look-ahead** | Euros. Measured after the data period. Banded for display; excluded from ML unless a documented justification is approved |
 | `N_doors` | `doors` | int | Number of doors | ✅ | ✅ | 0 for motorbikes (structural) |
 | `Type_fuel` | `fuel_type` | string (`petrol`/`diesel`/null) | P petrol, D diesel | ✅ | ✅ | Missing on the same 1,764 structural rows |
 | `Length` | `length_m` | decimal(5,3) | Length in metres | band | ✅ | Missing 9.79%, mostly motorbikes (structural) |
@@ -75,7 +75,7 @@ dashboards.
 | `experience_band` | 0–2, 3–5, 6–10, 11–20, 21–30, 31+ years |
 | `vehicle_age_band` | 0–2, 3–5, 6–10, 11–15, 16+ years |
 | `power_band` | missing, <75, 75–99, 100–129, 130–169, 170+ hp |
-| `vehicle_value_band` | <5k, 5–10k, 10–20k, 20–30k, 30k+ (monetary units, 2019 value) |
+| `vehicle_value_band` | <5k, 5–10k, 10–20k, 20–30k, 30k+ euros (2019 value) |
 
 ## Audit and lineage columns (every table)
 

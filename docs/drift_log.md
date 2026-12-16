@@ -12,7 +12,7 @@ recorded only when there is evidence for it.
 | Claims per period | ~0.71 | ~0.66 | ~0.37 |
 | Share of periods with any claim | 30.0% | 28.3% | 17.8% |
 | Claims per claiming period | 2.37 | 2.35 | 2.07 |
-| Mean cost per claiming period (monetary units) | 873 | 872 | 824 |
+| Mean cost per claiming period (euros) | 873 | 872 | 824 |
 
 By renewal month, claims per period stay between 0.65 and 0.76 from January to
 October 2016, then drop to 0.51 (Nov 2016), 0.46 (Dec 2016) and 0.33–0.45 for every

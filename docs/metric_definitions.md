@@ -1,8 +1,11 @@
 # Metric definitions
 
-All amounts are **monetary units (currency not stated in source)**. `net_premium` is the
-source's "net premium"; what it is net of is **unconfirmed**. Whether `claims_cost`
-includes reserves is **unconfirmed** (DD-012).
+All amounts are in **euros**. Definitions follow Segura-Gisbert, Lledó & Pavía (2025), *European Actuarial Journal* 15:241–253, [doi:10.1007/s13385-024-00398-0](https://doi.org/10.1007/s13385-024-00398-0) (DD-012):
+
+- `annual_premium` (source `Premium`): the policy's premium for the annual period, **after
+  taxes and including internal and external expenses**. It is **not earned premium**.
+- `claims_cost` (source `Cost_claims_year`): **payments plus reserves**, an incurred-like
+  claim cost, not paid claims. Recent periods are still developing (claims run-off).
 
 ## Populations
 
@@ -18,11 +21,13 @@ Immature periods are never dropped from tables. Metrics on them are labelled
 
 ## Claims ratio
 
-> **claims_ratio = SUM(claims_cost) / SUM(net_premium)**, over a segment
+> **claims_ratio = SUM(claims_cost) / SUM(annual_premium)**, over a segment
 
-- Called *claims ratio*, **not** loss ratio. The premium is the period's net premium
-  as written, not earned premium. Costs may exclude claims that develop or are reported
-  later, and no expense or inflation adjustment is made.
+- Called *claims ratio*, **not** loss ratio. The denominator is the annual premium after
+  taxes and including expenses, not earned premium, so the ratio is lower than a
+  net-of-expense loss ratio would be. The numerator is incurred-like (payments plus
+  reserves) as at the 2019 extraction, so recent periods are still developing. No
+  inflation adjustment is made.
 - Always published as a pair:
   - `claims_ratio_headline`: Headline population (excludes `lapsed_at_renewal`).
   - `claims_ratio_all`: All periods (includes `lapsed_at_renewal`).
@@ -74,9 +79,9 @@ A period enters the queue when at least one documented rule fires:
 
 | Rule code | Condition |
 |---|---|
-| `COST_ABOVE_EXPECTED` | Mature period, actual cost > 3 × predicted cost and actual cost > 1,000 |
+| `COST_ABOVE_EXPECTED` | Mature period, actual cost > 3 × predicted cost and actual cost > 1,000 euros |
 | `CLAIM_AFTER_LAPSE` | Claim cost > 0 and `lapsed_at_renewal` |
-| `HIGH_COST_TO_PREMIUM` | `claims_cost > 10 × net_premium` |
+| `HIGH_COST_TO_PREMIUM` | `claims_cost > 10 × annual_premium` |
 
 Thresholds are starting points, to be reported with the volume each one flags. The queue
 contains no personal data (banded attributes only).

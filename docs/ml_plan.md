@@ -44,14 +44,14 @@ model that includes `renewal_year` compared against one that does not.
 | Driver (derived, banded in Gold) | `age_at_period_start`, `driving_experience_years` |
 | Vehicle | `vehicle_age_years`, `power_hp` + `power_missing`, `cylinder_cc`, `weight_kg`, `length_m` (missing allowed), `doors`, `fuel_type` |
 | Strictly lagged history | `prior_claims_count`, `prior_claims_cost`, `prior_periods_observed`, `prior_policies_in_force`. Built from earlier periods of the same contract only; 0/null on the contract's first observed period, flagged by `prior_periods_observed = 0` |
-| Candidate, tested | `renewal_year` (DRIFT-001); `net_premium` (ablation only, because it encodes the insurer's own pricing) |
+| Candidate, tested | `renewal_year` (DRIFT-001); `annual_premium` (ablation only, because it encodes the insurer's own pricing) |
 
 **Excluded:**
 
 | Column | Reason |
 |---|---|
 | `N_claims_history`, `R_Claims_history` | End-of-data snapshots that include future periods (DD-007). Never leave Bronze. |
-| `Seniority`, `Max_policies`, `Max_products`, `Payment` | Constant per contract → measured once at the end, look-ahead risk (DD-008). At most a separately reported ablation. |
+| `Seniority`, `Max_policies`, `Max_products`, `Payment` | Constant per contract → potential end-of-data snapshots, look-ahead risk (DD-008, approved). Bronze only, never features. |
 | `Lapse`, `Date_lapse`, `lapsed_at_renewal` | Describe what happened during or after the period |
 | `Value_vehicle` | Market value on 31/12/2019, after the period. Excluded unless a documented justification is approved. |
 | `claims_count`, `claims_cost` of the same period | Targets |
@@ -62,7 +62,8 @@ model that includes `renewal_year` compared against one that does not.
 1. **Lag test (unit test).** Change a contract's later period (claims, cost, policies)
    and assert that every earlier period's `prior_*` features are unchanged.
 2. **Feature allow-list.** Training fails if any excluded column, or any column whose
-   name contains `history`, `lapse` or `2019`, reaches the feature matrix.
+   name contains `history`, `lapse`, `seniority`, `max_`, `payment` or `2019`, reaches
+   the feature matrix.
 3. **Split check.** Every training period starts before every test period. 2018
    renewals are absent from both.
 4. **Single-feature check.** Fit each feature on its own. Any feature that alone gives
