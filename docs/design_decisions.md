@@ -84,4 +84,121 @@ transformation is visible and explainable.
 **Decision.** "Claims ratio" (not "loss ratio"), because the source premium is the
 annual period premium, not earned premium. "Policy review queue" (not "fraud
 queue"). "Frequency and cost models" (not "fraud model"). Definitions and limits
-live in `docs/metric_definitions.md` (added with the Gold layer).
+live in [`metric_definitions.md`](metric_definitions.md).
+
+---
+
+Decisions DD-007 to DD-016 follow from the source profile
+([`data_profile.md`](data_profile.md)) and were approved before any
+Silver/Gold code was written.
+
+## DD-007 · Claims-history columns stay in Bronze only (leakage)
+
+**Evidence.** `N_claims_history` and `R_Claims_history` have one value per contract,
+repeated on every period (0 of 32,923 multi-period contracts vary). In 95.5% of
+rows `N_claims_history` ≥ the claims of *all* periods of the contract, later ones
+included. They are end-of-data snapshots that contain future outcomes.
+
+**Decision.** Keep both in Bronze for provenance, flag them as leakage-prone in the
+data dictionary, and never use them as features. Build strictly lagged features
+instead (`prior_*`, from earlier periods of the same contract only). A test must prove
+that changing a later period cannot change an earlier period's lagged features.
+
+## DD-008 · Other end-of-data snapshots are excluded from the main model
+
+**Evidence.** `Seniority`, `Max_policies`, `Max_products` and `Payment` ("last payment
+method") are also constant across all periods of a contract, although seniority
+should grow each year. They are measured once, apparently at the end of observation.
+
+**Decision.** Treat them as look-ahead-risk snapshots: not in the main feature set;
+at most an ablation run, reported separately. `Lapse` (cancellations in the current
+year) describes the outcome period and is excluded. `Value_vehicle` is a 31/12/2019
+market value (after the data period): excluded from ML features unless a documented
+justification is approved; banded for display only.
+
+## DD-009 · Maturity flag and the evaluation population
+
+**Evidence.** Claims per exposure-year by renewal quarter fall from 0.41 (2017Q4) to
+0.38, 0.34, 0.22 and 0.06 across 2018Q1–Q4, even after exposure is capped at the data
+cut-off. Periods that had not ended by 31/12/2018 show far fewer claims than would
+be expected from the exposure alone, which points to claims not yet recorded.
+Periods that ended before the cut-off (2017Q3 → 0.41, 2017Q4 → 0.41) do not show the
+drop.
+
+**Decision.** `is_mature = (Date_next_renewal <= 2018-12-31)`. All 35,815
+2018-renewal periods are immature. They stay in every layer, flagged, and are shown
+separately (greyed) in dashboards. Model training and evaluation use mature periods
+only.
+
+## DD-010 · Lapsed-at-renewal periods have zero exposure
+
+**Evidence.** 14,432 rows have `Date_lapse = Date_last_renewal`. Every one is the
+last period of its contract, 99.9% have `Lapse ≥ 1`, and only 0.39% have any claim,
+against 18.6% for all rows. They still carry 4.87M premium and 20,681 claim cost
+(monetary units). The pattern fits a contract that was terminated on its renewal date,
+so the period did not run. The source does not document this.
+
+**Decision.** Flag `lapsed_at_renewal`, set exposure to 0, and exclude these rows from
+exposure-based models and from the **headline** claims ratio. Never delete them: their
+premium and claim cost remain in Silver/Gold, and the claims ratio is always also
+reported *including* them, side by side.
+
+## DD-011 · Observed frequency drift is reported, not explained away
+
+**Evidence.** Claims per period step down from ~0.66–0.76 (renewals Jan–Oct 2016) to
+~0.33–0.46 (renewals from Nov 2016), in every risk type, channel, area and payment
+segment. The share of periods with any claim falls (28.3% → 17.8%); average cost per
+claiming period barely moves (872 → 824). See [`drift_log.md`](drift_log.md).
+
+**Decision.** Record it as observed drift with no assumed cause. Renewal year is a
+*candidate* feature, tested by comparison, not assumed to explain the change.
+
+## DD-012 · Currency and definitions stay unconfirmed
+
+**Decision.** All amounts are labelled "Monetary units (currency not stated in
+source)". `Premium` is described as net premium with an unconfirmed definition; the
+reserve treatment of `Cost_claims_year` is unconfirmed. No currency symbol is used
+anywhere until documentary evidence is found.
+
+## DD-013 · The claim-type file stays a separate sample table
+
+**Evidence.** It covers 33.5% of contracts with claim cost, has no period column (join
+only by `ID` + `Cost_claims_year`, 3 keys ambiguous) and contains 132 exact duplicate
+rows.
+
+**Decision.** Land it as its own batch, keep it as a labelled sample table, record the
+132 duplicates in reconciliation (removed in Silver), and never join it into the
+policy-period fact table.
+
+## DD-014 · Privacy by layer
+
+**Evidence.** Exact birth date + licence date makes 80.7% of contracts unique, and the
+exact vehicle attributes alone 53.1%.
+
+**Decision.** Exact personal dates exist only in Bronze/Silver, behind Unity Catalog
+column masks. Gold, the API view and dashboards get bands only (age, driving experience,
+and vehicle power/value/age). Summary outputs suppress groups with fewer than 10
+contracts. Details: [`data_privacy_review.md`](data_privacy_review.md).
+
+## DD-015 · Deterministic renewal-month replay of real records
+
+**Context.** The source is a static file, not a change feed, but the pipeline must show
+incremental, date-partitioned loading.
+
+**Decision.** Replay the real rows in chronological renewal-month batches into
+`renewal_year=YYYY/renewal_month=MM/` folders. This is a deterministic replay of
+historical records, **not** a production CDC feed. Source lines are copied byte for
+byte; metadata lives in a sidecar file. Synthetic records are used only inside isolated
+tests (CDC deletes, out-of-order events).
+
+## DD-016 · Record-level checks at landing: quarantine vs. reject vs. structural gap
+
+**Decision.**
+- **Quarantine** (valid row, fails a business rule; kept with reason codes):
+  `START_AFTER_RENEWAL` (68 rows) and `LICENCE_AFTER_RENEWAL` (31 rows); one row has both.
+- **Reject** (row cannot be read or placed in a partition: wrong field count, unreadable
+  renewal date): none in the real data, but the path exists and is tested.
+- **Structural gap, not an error:** `Power = 0` with missing `Type_fuel` (1,764
+  motorbike/agricultural rows), missing `Length` (mostly motorbikes) and `N_doors = 0`.
+  They are documented, not quarantined.
+- Exact duplicate rows are counted and kept at landing; deduplication happens in Silver.

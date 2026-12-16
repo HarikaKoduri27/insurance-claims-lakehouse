@@ -1,0 +1,98 @@
+# Data dictionary
+
+Source: `Motor vehicle insurance data.csv` (DOI 10.17632/5cxyb5fp4f.2). Grain: one row
+per contract (`ID`) per annual period. "Source meaning" quotes or paraphrases the
+publisher's variables file; anything beyond it is labelled *observed* (from
+[`data_profile.md`](data_profile.md)).
+
+All amounts: **monetary units (currency not stated in source)**.
+
+**Layers.** L = raw landing (byte-identical source lines), B = Bronze (source columns
+as delivered, as strings, plus audit columns), S = Silver (typed, renamed), G = Gold.
+In the Gold column, "band" means only a banded version reaches Gold, the API view and
+dashboards.
+
+**ML.** ✅ feature · 🎯 target · ⛔ excluded, with the reason in the notes.
+
+## Policy-period source columns
+
+| Source column | Silver name | Silver type | Source meaning | G | ML | Notes / flags |
+|---|---|---|---|---|---|---|
+| `ID` | `contract_id` | bigint | Internal number for each annual contract; one policyholder can have several rows | ✅ | ⛔ id | *Observed:* identifies one policyholder + vehicle contract; 53,502 distinct |
+| `Date_start_contract` | `contract_start_date` | date | Start of the policyholder's contract (DD/MM/YYYY) | ✅ | (via tenure) | DQ: 68 rows after `Date_last_renewal` → quarantined `START_AFTER_RENEWAL` |
+| `Date_last_renewal` | `period_start_date` | date | Date of last renewal | ✅ | ⛔ date | Partition key: `renewal_year`, `renewal_month` |
+| `Date_next_renewal` | `period_end_date` | date | Date of next renewal | ✅ | ⛔ date | Always 365/366 days after start. Drives `is_mature` |
+| `Date_birth` | `birth_date` | date | Insured's date of birth | band | ✅ as `age_at_period_start` | **Personal data.** Exact value only in B/S, masked in Unity Catalog. Gold gets `age_band` |
+| `Date_driving_licence` | `licence_date` | date | Date the driving licence was issued | band | ✅ as `driving_experience_years` | **Personal data.** As above. DQ: 31 rows after `Date_last_renewal` → quarantined `LICENCE_AFTER_RENEWAL` |
+| `Distribution_channel` | `distribution_channel` | string (`agent`/`broker`) | 0 agent, 1 insurance broker | ✅ | ✅ | |
+| `Seniority` | `seniority_years_snapshot` | int | Total years with the insurer | ✅ | ⛔ snapshot | *Observed:* constant across a contract's periods → end-of-data snapshot, look-ahead risk (DD-008) |
+| `Policies_in_force` | `policies_in_force` | int | Policies held during the reference period | ✅ | ✅ lagged only | Varies by period. Only the previous period's value is used (`prior_policies_in_force`) |
+| `Max_policies` | `max_policies_snapshot` | int | Maximum policies ever held | ✅ | ⛔ snapshot | Constant per contract; "ever" includes the future |
+| `Max_products` | `max_products_snapshot` | int | Maximum products held at the same time | ✅ | ⛔ snapshot | Constant per contract |
+| `Lapse` | `lapse_count` | int | Policies cancelled in the current year of maturity | ✅ | ⛔ concurrent | Describes the outcome period. Lagged use only after review |
+| `Date_lapse` | `contract_lapse_date` | date | Contract termination date | ✅ | ⛔ outcome | *Observed:* one date per contract, repeated on every row. Drives `lapsed_at_renewal` and exposure |
+| `Payment` | `payment_frequency_snapshot` | string (`annual`/`half_yearly`) | Last payment method: 1 half-yearly, 0 annual | ✅ | ⛔ snapshot | "Last" method, constant per contract → look-ahead risk |
+| `Premium` | `net_premium` | decimal(12,2) | "Net premium amount associated with the policy during the current year" | ✅ | candidate | Monetary units. What "net" excludes is **unconfirmed**. Feature only via ablation (it encodes the insurer's own pricing) |
+| `Cost_claims_year` | `claims_cost` | decimal(14,2) | Total cost of claims during the current year | ✅ | 🎯 cost | Monetary units. Paid vs. incurred / reserves: **unconfirmed** |
+| `N_claims_year` | `claims_count` | int | Number of claims during the current year | ✅ | 🎯 frequency | |
+| `N_claims_history` | *(Bronze only)* | — | Claims over the whole life of the policy | ⛔ | ⛔ **leakage** | End-of-data snapshot that includes current and future periods (DD-007). Not carried past Bronze |
+| `R_Claims_history` | *(Bronze only)* | — | Claims ÷ whole years in force | ⛔ | ⛔ **leakage** | As above |
+| `Type_risk` | `risk_type` | string | 1 motorbike, 2 van, 3 passenger car, 4 agricultural | ✅ | ✅ | Line-of-business dimension |
+| `Area` | `area` | string (`rural`/`urban`) | 0 rural, 1 urban (>30,000 inhabitants) | ✅ | ✅ | |
+| `Second_driver` | `has_second_driver` | boolean | 1 if several regular drivers declared | ✅ | ✅ | Constant per contract; treated as a declaration made at contract start |
+| `Year_matriculation` | `registration_year` | int | Year the vehicle was registered | band | ✅ as `vehicle_age_years` | Quasi-identifier with other vehicle fields |
+| `Power` | `power_hp` | int | Horsepower | band | ✅ | **Structural gap:** 0 on 1,764 motorbike/agricultural rows (not quarantined) → null + `power_missing` flag in Silver |
+| `Cylinder_capacity` | `cylinder_cc` | int | Cylinder capacity | band | ✅ | |
+| `Value_vehicle` | `vehicle_value_2019` | decimal(12,2) | Market value **on 31/12/2019** | band | ⛔ look-ahead | Measured after the data period. Banded for display; excluded from ML unless a documented justification is approved |
+| `N_doors` | `doors` | int | Number of doors | ✅ | ✅ | 0 for motorbikes (structural) |
+| `Type_fuel` | `fuel_type` | string (`petrol`/`diesel`/null) | P petrol, D diesel | ✅ | ✅ | Missing on the same 1,764 structural rows |
+| `Length` | `length_m` | decimal(5,3) | Length in metres | band | ✅ | Missing 9.79%, mostly motorbikes (structural) |
+| `Weight` | `weight_kg` | int | Weight in kilograms | band | ✅ | |
+
+## Derived columns (Silver)
+
+| Column | Definition |
+|---|---|
+| `renewal_year`, `renewal_month` | From `period_start_date`. Partition keys from landing onward |
+| `is_mature` | `period_end_date <= 2018-12-31` (DD-009) |
+| `lapsed_at_renewal` | `contract_lapse_date = period_start_date` (DD-010) |
+| `lapse_in_period` | `period_start_date < contract_lapse_date < period_end_date` |
+| `observed_end_date` | `least(period_end_date, contract_lapse_date if lapse_in_period, 2018-12-31)`; equals `period_start_date` when `lapsed_at_renewal` |
+| `exposure_years` | `datediff(observed_end_date, period_start_date) / 365.25`, floored at 0 |
+| `period_seq` | 1, 2, 3… order of the period within its contract |
+| `is_new_business` | `contract_start_date = period_start_date` |
+| `age_at_period_start` | Whole years from `birth_date` to `period_start_date` |
+| `driving_experience_years` | Whole years from `licence_date` to `period_start_date` |
+| `vehicle_age_years` | `renewal_year − registration_year` |
+| `prior_claims_count`, `prior_claims_cost`, `prior_periods_observed`, `prior_policies_in_force` | Sums or values over **earlier periods of the same contract only** (window ending one row before). 0 or null for the first observed period (see [`ml_plan.md`](ml_plan.md)) |
+| `power_missing` | `power_hp` source value was 0 with missing fuel type (structural) |
+
+## Bands (Gold, API view, dashboards)
+
+| Band | Cut points |
+|---|---|
+| `age_band` | 18–24, 25–34, 35–44, 45–54, 55–64, 65–74, 75+ |
+| `experience_band` | 0–2, 3–5, 6–10, 11–20, 21–30, 31+ years |
+| `vehicle_age_band` | 0–2, 3–5, 6–10, 11–15, 16+ years |
+| `power_band` | missing, <75, 75–99, 100–129, 130–169, 170+ hp |
+| `vehicle_value_band` | <5k, 5–10k, 10–20k, 20–30k, 30k+ (monetary units, 2019 value) |
+
+## Audit and lineage columns (every table)
+
+| Column | Meaning |
+|---|---|
+| `record_origin` | `source` for real records; `synthetic_fixture` only inside tests |
+| `batch_id` | Landing batch, e.g. `pp-201601-00061a64e355` (period + first 12 characters of the source SHA-256) |
+| `source_file` | Source file name as published |
+| `source_sha256` | SHA-256 of the source file the row came from |
+| `source_line_number` | Line number in the source file (header = 1) |
+| `ingested_at` | UTC time the batch was first landed (unchanged on idempotent reruns) |
+
+## Supplementary sample: `sample type claim.csv`
+
+| Source column | Silver name | Meaning | Notes |
+|---|---|---|---|
+| `ID` | `contract_id` | Same contract id as the main file | No period column |
+| `Cost_claims_year` | `claims_cost_year` | Annual claim cost of the matching period | Matches a main-file period for 5,255 keys; 3 ambiguous |
+| `Cost_claims_by_type` | `claims_cost_by_type` | Cost of this claim type in that year | Sums exactly to `Cost_claims_year` per contract |
+| `Claims_type` | `claim_type` | One of 9 types | Sample covering 33.5% of contracts with claims; 132 exact duplicate rows (removed in Silver, counted in reconciliation) |
