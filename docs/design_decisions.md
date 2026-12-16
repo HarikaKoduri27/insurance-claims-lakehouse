@@ -223,3 +223,72 @@ January 2018 renewal batch, with renewals on 10–16 January. In 18 of those 23 
 date is exactly **1 day** after the renewal date. Across all 68, the gap is 1–333 days
 (median 61). No cause is assumed, and the rule is unchanged. Any tolerance for 1-day
 gaps would be a new decision, to be reviewed rather than applied silently.
+
+---
+
+## DD-017 · Bronze: exact strings, audit columns, three-layer idempotency
+
+**Context.** Bronze must keep every source column exactly as delivered, be safe to rerun,
+handle files that arrive late or twice, and make schema changes visible.
+
+**Decision.**
+- **Engine.** An `availableNow` stream with a checkpoint discovers new landed files:
+  Spark's file source locally, Auto Loader (`cloudFiles`) on Databricks. Each
+  micro-batch goes to one shared function (`ingest.handle_microbatch`). Files are read as
+  `binaryFile`, so Bronze sees the exact bytes landing wrote.
+- **Values.** Every source field is stored as the exact source string. Literal `NA` stays
+  `"NA"` and an empty field stays `""`. Typing and null conversion happen in Silver. A
+  line with the wrong field count is kept whole in `_rescued_data`.
+- **Audit columns** on every row: `ingested_at`, `source_file`, `batch_id`,
+  `record_origin`, plus lineage (`landing_file`, `landing_line_number`, `source_sha256`,
+  `landed_at`, renewal partition).
+- **Idempotency.**
+  1. The streaming checkpoint skips files already processed.
+  2. A `batch_id` already committed to the Delta table is skipped. "Committed" means
+     present in the rows or in the commit log's `userMetadata`, which covers 0-row
+     batches.
+  3. Each append carries Delta's `txnAppId=<table>:<batch_id>`, so Delta itself skips
+     a repeated commit.
+  A different `batch_id` for a period already in Bronze stops the run.
+- **Schema.** Additive columns evolve the table (`mergeSchema`) and are logged. Missing
+  or renamed columns stop the run with nothing written.
+- **Quarantine** rows go to their own Bronze table with reason codes, never into
+  `policy_period_raw`.
+- **Reconciliation** recounts the Delta tables (not the checkpoint) against landing.
+
+**Trade-off.** Reading files as binary means Auto Loader's own CSV schema inference and
+rescue modes are not used. The schema gate is ours. In return, the local and Databricks
+runners share all per-file logic, and Bronze provably stores the bytes landing wrote.
+
+**Found in testing.** Months whose rows were all quarantined (none in the real data; three
+in the synthetic fixture) land a header-only file. Recording the `batch_id` only in the
+rows would make such a batch look "not done" after a lost checkpoint. Hence the commit
+`userMetadata`.
+
+## DD-018 · Where Spark runs: CI and Docker, not the Windows host
+
+**Context.** PySpark 4.3.0 + delta-spark 4.5.0 cannot write Delta tables on the Windows
+development host: `java.io.FileNotFoundException: HADOOP_HOME and hadoop.home.dir are
+unset` (no Hadoop `winutils`). Docker Desktop on the host is not responding (its start-up
+failed on the `dockerInference` socket, being repaired separately). There is no other
+Linux environment (WSL has only the stopped `docker-desktop` distribution).
+
+**Decision.** No change to the engine (DD-003, DD-004). Spark tests skip only where Spark
+cannot start. CI and the Docker image set `REQUIRE_SPARK=1`, so there they must run.
+A manual workflow (`.github/workflows/realdata.yml`) can produce real-data Bronze
+evidence. It downloads the public CC BY 4.0 dataset into the runner (pinned SHA-256),
+runs the real-data tests, checks that no data file is tracked, and uploads only the
+per-batch count report. **Its first run failed:** Mendeley answered
+`403 Forbidden` to the GitHub-hosted runner. No workaround is attempted, so the job is
+manual-only.
+
+**Status (step 5).**
+- The Bronze Delta code is verified in CI on synthetic fixtures (all Spark tests pass).
+- On the real data, only a Spark-free pre-flight has run so far: discovery, checksums,
+  schema gate and the split rule. It gave 37 batches, 105,457 + 98 + 0 = 105,555 and
+  0 field-count mismatches.
+- The real-data Delta run (`tests/test_bronze_realdata.py`) is **pending** Docker or
+  another Linux environment with the data.
+
+**Trade-off.** Downloading third-party Hadoop binaries onto the host was rejected
+(unverified executables).

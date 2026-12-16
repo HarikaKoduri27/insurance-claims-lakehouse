@@ -1,7 +1,8 @@
 # Table design: landing → Bronze → Silver → Gold
 
-Status per layer: **Landing: implemented (step 4).** Bronze, Silver and Gold are
-designed here and not yet implemented.
+Status per layer: **Landing: implemented (step 4). Bronze: implemented locally on Delta
+OSS and tested in CI (step 5). The Databricks Auto Loader path is written but not yet run
+on Databricks.** Silver and Gold are designed here and not yet implemented.
 
 Unity Catalog names are `${catalog}.<schema>.<table>`, with schemas `landing` (a volume),
 `bronze`, `silver`, `gold` and `restricted`. Every table carries the audit columns from
@@ -59,13 +60,15 @@ landing/
 - **Ordering.** Batches land in chronological order. Landing an earlier month after a
   later one is allowed but recorded as `out_of_order: true` in the ledger.
 
-## Bronze (planned)
+## Bronze (step 5, implemented)
+
+Full description: [bronze.md](bronze.md).
 
 | Table | Grain | Contents |
 |---|---|---|
-| `bronze.policy_period_raw` | source row | All 30 source columns **as strings**, exactly as landed (including the Bronze-only `N_claims_history`, `R_Claims_history`, `Seniority`, `Max_policies`, `Max_products`, `Payment`), plus audit columns |
-| `bronze.policy_period_quarantine` | quarantined source row | Same columns + `dq_reason_codes` |
-| `bronze.claim_type_sample_raw` | source row | 4 source columns as strings + audit columns (duplicates still present) |
+| `bronze.policy_period_raw` | landed source line | All 30 source columns **as exact strings** (`NA` kept as `"NA"`, empty kept as `""`), including the Bronze-only `N_claims_history`, `R_Claims_history`, `Seniority`, `Max_policies`, `Max_products`, `Payment`; audit columns `ingested_at`, `source_file`, `batch_id`, `record_origin`; lineage `landing_file`, `landing_line_number`, `source_sha256`, `landed_at`, `renewal_year`, `renewal_month`, `_rescued_data` |
+| `bronze.policy_period_quarantine` | quarantined source line | Same, plus `dq_reason_codes` and `source_line_number` from landing |
+| `bronze.claim_type_sample_raw` | source line | 4 source columns as strings + audit and lineage columns (duplicates still present) |
 
 Access: data engineers only. Bronze holds exact personal dates.
 
