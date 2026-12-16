@@ -1,0 +1,4 @@
+ID;Date_start_contract;Date_last_renewal;Date_next_renewal;Date_birth;Date_driving_licence;Distribution_channel;Seniority;Policies_in_force;Max_policies;Max_products;Lapse;Date_lapse;Payment;Premium;Cost_claims_year;N_claims_year;N_claims_history;R_Claims_history;Type_risk;Area;Second_driver;Year_matriculation;Power;Cylinder_capacity;Value_vehicle;N_doors;Type_fuel;Length;Weight
+9101;01/03/2016;01/03/2016;01/03/2017;01/01/1980;01/01/2000;0;3;1;1;1;0;;0;300.00;0;0;1;0.5;3;1;0;2010;90;1400;15000;5;P;4.1;1100
+9102;01/03/2016;2016-03-01;01/03/2017;01/01/1980;01/01/2000;0;3;1;1;1;0;;0;300.00;0;0;1;0.5;3;1;0;2010;90;1400;15000;5;P;4.1;1100
+9103;01/03/2016;01/03/2016;01/03/2017;01/01/1980;01/01/2000;0;3;1;1;1;0;;0;300.00;0;0;1;0.5;3;1;0;2010;90;1400;15000;5;P;4.1
