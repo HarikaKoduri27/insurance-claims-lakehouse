@@ -212,7 +212,7 @@ def profile(data_dir: Path) -> str:  # a linear report is clearest here
     w(
         '- Definitions: amounts are in **euros**. Variables file: `Premium` = "Net premium amount associated with the policy during the '
         'current year"; `Cost_claims_year` = "Total cost of claims ... during the current year". '
-        'Per Segura-Gisbert, Lledó & Pavía (2025, European Actuarial Journal, doi:10.1007/s13385-024-00398-0): premium is after taxes and includes internal and external expenses (not earned premium); claim cost is payments plus reserves (incurred-like).\n'
+        "Per Segura-Gisbert, Lledó & Pavía (2025, European Actuarial Journal, doi:10.1007/s13385-024-00398-0): premium is after taxes and includes internal and external expenses (not earned premium); claim cost is payments plus reserves (incurred-like).\n"
     )
 
     # --- leakage
