@@ -202,3 +202,9 @@ tests (CDC deletes, out-of-order events).
   motorbike/agricultural rows), missing `Length` (mostly motorbikes) and `N_doors = 0`.
   They are documented, not quarantined.
 - Exact duplicate rows are counted and kept at landing; deduplication happens in Silver.
+
+**Observed at landing (step 4).** 23 of the 68 `START_AFTER_RENEWAL` rows fall in the
+January 2018 renewal batch, with renewals on 10–16 January. In 18 of those 23 the start
+date is exactly **1 day** after the renewal date. Across all 68, the gap is 1–333 days
+(median 61). No cause is assumed, and the rule is unchanged. Any tolerance for 1-day
+gaps would be a new decision, to be reviewed rather than applied silently.

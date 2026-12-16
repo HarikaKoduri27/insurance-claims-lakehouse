@@ -30,11 +30,11 @@ controls, and protection of personal data such as birth dates.
 ```mermaid
 flowchart LR
     A[Mendeley Data<br/>CC BY 4.0 source] -->|download + SHA-256 check| B[Raw files<br/>git-ignored]
-    B -->|replay by renewal month| C[Landing zone<br/>local / UC Volume / S3<br/>dt=YYYY-MM]
+    B -->|replay by renewal month| C[Landing zone<br/>renewal_year=/renewal_month=<br/>local · UC Volume · S3]
+    B -->|rule failures + reason codes| Q[Quarantine]
     C -.->|optional| L[AWS Lambda<br/>file validator]
     C -->|Auto Loader<br/>incremental| D[Bronze<br/>source columns + audit cols]
-    D -->|validation rules| Q[Quarantine<br/>failure_reason]
-    D -->|SQL: clean, MERGE, SCD2| E[Silver<br/>policy periods, policy history]
+    D -->|SQL: clean, MERGE, SCD2| E[Silver<br/>policy periods, contract history]
     E -->|SQL: star schema + marts| F[Gold<br/>facts, dims, marts]
     F --> M[ML: frequency + cost models<br/>MLflow tracking + registry]
     M -->|batch scores, actual vs expected| F
@@ -47,14 +47,14 @@ flowchart LR
 | # | Skill | Evidence (files / features) | Status |
 |---|---|---|---|
 | 1 | SQL | Silver/Gold `.sql` transformations, star-schema DDL, claims-ratio and frequency/severity queries | Planned |
-| 2 | Python | Download + checksum verification, PySpark ingest, data-quality checks, ML, pytest | In progress (verified download script, source profiling, tests) |
+| 2 | Python | Download + checksum verification, PySpark ingest, data-quality checks, ML, pytest | In progress: verified download, source profiling, env-var config, landing/replay package, 47 tests |
 | 3 | AWS | Terraform S3 + least-privilege IAM, Lambda file validator, env-var config | Planned |
-| 4 | Data pipelines | Lakeflow Job with dependencies/retries/alerts, incremental replay, idempotent reruns | Planned |
+| 4 | Data pipelines | Lakeflow Job with dependencies/retries/alerts, incremental replay, idempotent reruns | In progress: date-partitioned renewal-month replay, idempotent batches, batch ledger ([`src/claims_lakehouse/land`](src/claims_lakehouse/land)) |
 | 5 | Databricks | Delta medallion, Unity Catalog names, Auto Loader, Asset Bundle, SQL dashboard | Planned |
-| 6 | AI / ML | Frequency (Poisson) and annual cost (Tweedie) models, time-based split, MLflow, drift check | Planned |
-| 7 | Data quality | Quarantine with reasons, dedup, CDC MERGE, SCD2 history, reconciliation report | Planned |
+| 6 | AI / ML | Frequency (Poisson) and annual cost (Tweedie) models, time-based split, MLflow, drift check | Planned ([feature and target plan](docs/ml_plan.md)) |
+| 7 | Data quality | Quarantine with reasons, dedup, CDC MERGE, SCD2 history, reconciliation report | In progress: quarantine with reason codes, reject path, duplicate counts, batch-level reconciliation at landing |
 | 8 | Snowflake | Gold export, stage + `COPY INTO`, masking and row-access policies | Planned |
-| 9 | Data governance | UC column masks, row filters, tags, grants, privacy review, audit columns | In progress (data license, raw data excluded from git) |
+| 9 | Data governance | UC column masks, row filters, tags, grants, privacy review, audit columns | In progress: [privacy review](docs/data_privacy_review.md), raw data excluded from git, `record_origin` guard keeping synthetic data out of pipeline tables |
 | 10 | BI | Claims-ratio, frequency/severity and review-queue marts, dashboard, saved queries | Planned |
 | + | Engineering | CI (ruff, sqlfluff, pytest), pinned Docker runtime, ERD, Terraform | In progress (CI, Docker) |
 
@@ -81,17 +81,49 @@ flowchart LR
 
 ## Running it
 
-Prerequisites: Git and Docker. Full run instructions are added as each
-pipeline stage lands.
+Implemented so far: download, profiling, and renewal-month landing. Later stages add
+their own instructions as they land.
+
+**Windows (PowerShell), Python 3.11+**, no Docker needed for these steps:
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install -e ".[dev]"
+Copy-Item .env.example .env              # then edit .env if you want other paths
+python scripts/download_data.py          # downloads + verifies SHA-256 and row counts
+python -m claims_lakehouse.land --through 2016-06   # land the first months only
+python -m claims_lakehouse.land                     # land the remaining months
+python -m claims_lakehouse.land --batch 2016-01     # rerun one batch: no-op, proves idempotency
+pytest -q                                # unit tests + real-data tests when data is present
+```
+
+On macOS/Linux, use `source .venv/bin/activate` and `cp .env.example .env`.
+
+Outputs land under `data/landing/` (git-ignored). The batch ledger and reconciliation
+files are in `data/landing/_control/`. The landing layout is described in
+[`docs/table_design.md`](docs/table_design.md#raw-landing-step-4-implemented).
+
+Docker (pinned Spark/Delta runtime for later stages):
 
 ```bash
 docker build -t claims-lakehouse .
 docker run --rm claims-lakehouse            # runs the test suite
 ```
 
-## Design decisions
+## Documentation
 
-See [`docs/design_decisions.md`](docs/design_decisions.md).
+| Document | Contents |
+|---|---|
+| [Design decisions](docs/design_decisions.md) | DD-001 to DD-016: what was decided, why, and the trade-offs |
+| [Data dictionary](docs/data_dictionary.md) | Every column by layer, with leakage, look-ahead and privacy flags |
+| [Metric definitions](docs/metric_definitions.md) | Claims ratio (headline and all), exposure, frequency, severity, review queue |
+| [ML plan](docs/ml_plan.md) | Targets, features, exclusions, time split, leakage checks |
+| [Table design](docs/table_design.md) | Landing, Bronze, Silver and Gold tables |
+| [Data profile](docs/data_profile.md) | Aggregate facts about the source |
+| [Privacy review](docs/data_privacy_review.md) | Re-identification risk and handling by layer |
+| [Drift log](docs/drift_log.md) | Observed shifts in the source (DRIFT-001: 2016→2017 frequency step) |
+| [Interview notes](docs/interview_notes.md) | How to explain each step |
 
 ## Inspiration and credits
 
