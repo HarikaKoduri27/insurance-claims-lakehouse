@@ -47,16 +47,16 @@ flowchart LR
 | # | Skill | Evidence (files / features) | Status |
 |---|---|---|---|
 | 1 | SQL | Silver/Gold `.sql` transformations, star-schema DDL, claims-ratio and frequency/severity queries | Planned |
-| 2 | Python | Download + checksum verification, PySpark ingest, data-quality checks, ML, pytest | In progress: verified download, source profiling, env-var config, landing/replay package, 47 tests |
+| 2 | Python | Download + checksum verification, PySpark ingest, data-quality checks, ML, pytest | In progress: verified download, source profiling, env-var config, landing/replay and Bronze packages, 82 tests (CI runs 75, including 18 Spark/Delta tests; the 7 real-data tests need the downloaded data) |
 | 3 | AWS | Terraform S3 + least-privilege IAM, Lambda file validator, env-var config | Planned |
-| 4 | Data pipelines | Lakeflow Job with dependencies/retries/alerts, incremental replay, idempotent reruns | In progress: date-partitioned renewal-month replay, idempotent batches, batch ledger ([`src/claims_lakehouse/land`](src/claims_lakehouse/land)) |
-| 5 | Databricks | Delta medallion, Unity Catalog names, Auto Loader, Asset Bundle, SQL dashboard | Planned |
+| 4 | Data pipelines | Lakeflow Job with dependencies/retries/alerts, incremental replay, idempotent reruns | In progress: renewal-month replay with idempotent batches and ledger ([`land`](src/claims_lakehouse/land)); checkpointed `availableNow` Bronze ingestion with three-layer idempotency, out-of-order and crash-recovery tests ([`bronze`](src/claims_lakehouse/bronze)). Tested in CI on synthetic fixtures; **the real-data Delta run is pending** (see [DD-018](docs/design_decisions.md#dd-018--where-spark-runs-ci-and-docker-not-the-windows-host)). No orchestration (Lakeflow Job) yet |
+| 5 | Databricks | Delta medallion, Unity Catalog names, Auto Loader, Asset Bundle, SQL dashboard | In progress: Bronze Delta tables named `claims.bronze.*` (Delta OSS, CI-tested). Auto Loader entry point written but **not yet run on Databricks**. Unity Catalog not configured |
 | 6 | AI / ML | Frequency (Poisson) and annual cost (Tweedie) models, time-based split, MLflow, drift check | Planned ([feature and target plan](docs/ml_plan.md)) |
-| 7 | Data quality | Quarantine with reasons, dedup, CDC MERGE, SCD2 history, reconciliation report | In progress: quarantine with reason codes, reject path, duplicate counts, batch-level reconciliation at landing |
+| 7 | Data quality | Quarantine with reasons, dedup, CDC MERGE, SCD2 history, reconciliation report | In progress: quarantine with reason codes, reject path, duplicate counts, batch-level reconciliation at landing; landing→Bronze reconciliation recounted from the Delta tables, rescued malformed lines, schema drift gate |
 | 8 | Snowflake | Gold export, stage + `COPY INTO`, masking and row-access policies | Planned |
-| 9 | Data governance | UC column masks, row filters, tags, grants, privacy review, audit columns | In progress: [privacy review](docs/data_privacy_review.md), raw data excluded from git, `record_origin` guard keeping synthetic data out of pipeline tables |
+| 9 | Data governance | UC column masks, row filters, tags, grants, privacy review, audit columns | In progress: [privacy review](docs/data_privacy_review.md), raw data excluded from git, `record_origin` guard keeping synthetic data out of pipeline tables, audit and lineage columns on every Bronze row |
 | 10 | BI | Claims-ratio, frequency/severity and review-queue marts, dashboard, saved queries | Planned |
-| + | Engineering | CI (ruff, sqlfluff, pytest), pinned Docker runtime, ERD, Terraform | In progress (CI, Docker) |
+| + | Engineering | CI (ruff, sqlfluff, pytest), pinned Docker runtime, ERD, Terraform | In progress: CI (Spark tests mandatory). Docker image defined but **not yet built**: Docker Desktop on the dev host is not responding |
 
 ## Data
 
@@ -88,8 +88,8 @@ flowchart LR
 
 ## Running it
 
-Implemented so far: download, profiling, and renewal-month landing. Later stages add
-their own instructions as they land.
+Implemented so far: download, profiling, renewal-month landing and Bronze. Later stages
+add their own instructions as they land.
 
 **Windows (PowerShell), Python 3.11+**, no Docker needed for these steps:
 
@@ -107,6 +107,19 @@ pytest -q                                # unit tests + real-data tests when dat
 
 On macOS/Linux, use `source .venv/bin/activate` and `cp .env.example .env`.
 
+**Bronze (Spark + Delta Lake)** needs Java 17 and Linux, or the Docker image. On Windows
+without Hadoop binaries, Spark cannot write files and the Spark tests are skipped
+([DD-018](docs/design_decisions.md#dd-018--where-spark-runs-ci-and-docker-not-the-windows-host)).
+
+```bash
+pip install -e ".[spark,dev]"
+python -m claims_lakehouse.bronze   # ingest new landed batches into Delta, print reconciliation
+python -m claims_lakehouse.bronze   # rerun: ingests nothing, still balanced
+```
+
+Tables are written under `LAKEHOUSE_DIR/<catalog>/bronze/<table>` and the reconciliation
+under `LAKEHOUSE_DIR/_control/`. See [`docs/bronze.md`](docs/bronze.md).
+
 Outputs land under `data/landing/` (git-ignored). The batch ledger and reconciliation
 files are in `data/landing/_control/`. The landing layout is described in
 [`docs/table_design.md`](docs/table_design.md#raw-landing-step-4-implemented).
@@ -122,11 +135,12 @@ docker run --rm claims-lakehouse            # runs the test suite
 
 | Document | Contents |
 |---|---|
-| [Design decisions](docs/design_decisions.md) | DD-001 to DD-016: what was decided, why, and the trade-offs |
+| [Design decisions](docs/design_decisions.md) | DD-001 to DD-018: what was decided, why, and the trade-offs |
 | [Data dictionary](docs/data_dictionary.md) | Every column by layer, with leakage, look-ahead and privacy flags |
 | [Metric definitions](docs/metric_definitions.md) | Claims ratio (headline and all), exposure, frequency, severity, review queue |
 | [ML plan](docs/ml_plan.md) | Targets, features, exclusions, time split, leakage checks |
 | [Table design](docs/table_design.md) | Landing, Bronze, Silver and Gold tables |
+| [Bronze](docs/bronze.md) | Bronze schema, `NA` handling, idempotency, schema drift, local Delta OSS vs. Databricks Auto Loader |
 | [Data profile](docs/data_profile.md) | Aggregate facts about the source |
 | [Privacy review](docs/data_privacy_review.md) | Re-identification risk and handling by layer |
 | [Drift log](docs/drift_log.md) | Observed shifts in the source (DRIFT-001: 2016→2017 frequency step) |

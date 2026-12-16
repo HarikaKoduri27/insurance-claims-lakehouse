@@ -52,3 +52,54 @@ must handle never occur in this source: rejected rows, out-of-order batches, lat
 deletes. Those are tested with small hand-labelled synthetic fixtures. The code enforces
 the separation: it refuses to land fixture files as `source`, and refuses synthetic
 origin for anything outside `tests/fixtures/`.
+
+## Step 5: Bronze (incremental Delta ingestion)
+
+**In one sentence.** Each landed batch becomes rows of a Delta table exactly once, with
+every source value kept as the original string and every row traceable to its file,
+line and batch. A rerun, a duplicate delivery or a lost checkpoint changes nothing.
+
+**Incremental ingestion and checkpoints.** The job is a stream with
+`trigger(availableNow=True)`: it processes every file that is new since the last run,
+then stops. Locally the source is Spark's file stream. On Databricks it is Auto Loader.
+The checkpoint stores which files were processed, so the next run only sees new ones. It
+is not "real-time": landing replays historical files, and the stream is used for its
+bookkeeping.
+
+**Why the checkpoint is not the only guard.** Checkpoints can be lost or reset, and a
+crash can happen after the Delta commit but before the checkpoint is saved. So before
+writing, the job asks the table itself whether the `batch_id` is already committed. It
+checks the rows, plus the commit log's `userMetadata` for batches with 0 rows. Each write
+also carries Delta's transaction id (`txnAppId`), so Delta drops a repeated commit.
+Tests delete the checkpoints, simulate a crash mid-run and redeliver a batch under a new
+file name. The row count never changes.
+
+**Delta Lake.** The tables are ACID: an append is all or nothing, readers never see half a
+batch, and history shows each commit with its `batch_id`. Locally they are Delta OSS
+folders named `claims.bronze.<table>` by convention. On Databricks the same names are
+Unity Catalog tables.
+
+**Audit columns.** `ingested_at`, `source_file`, `batch_id` and `record_origin` on every
+row, plus the landed file and line number. Any Bronze value can be traced to a line of the
+original CSV. `record_origin` lets the code refuse to mix synthetic test rows with real
+ones.
+
+**Exact strings and `NA`.** Bronze does no typing. `NA` stays `"NA"` and an empty field
+stays `""`. Converting either to null is a Silver rule, written once and tested. A
+malformed line is kept in `_rescued_data` instead of being dropped.
+
+**Schema evolution.** A new column is added (old rows read null) and logged with the batch
+that introduced it. A missing or renamed column stops the run, because guessing a rename
+would corrupt history.
+
+**Reconciliation.** After each run the tables are recounted and compared with landing,
+per batch and overall: source = Bronze + quarantine + rejected. The 98 quarantined rows
+are not lost. They sit in their own Bronze table with reason codes.
+
+**Local vs. Databricks.** Same per-file code. Only the stream source (file stream vs.
+Auto Loader) and table naming (path vs. Unity Catalog) differ. The Databricks path is
+written but has not yet been run on Databricks, and is not claimed as done.
+
+**Something that went wrong.** The first CI run failed two tests. Months where every row
+was quarantined produce an empty batch, and after a lost checkpoint the table had no
+rows to prove it was done. The fix records the `batch_id` in the Delta commit itself.
