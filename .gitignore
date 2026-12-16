@@ -1,0 +1,58 @@
+# --- Data: never commit source data (privacy review + CC BY redistribution choice) ---
+data/*
+!data/README.md
+*.csv
+*.xlsx
+*.parquet
+!tests/fixtures/synthetic/**
+
+# --- Local lakehouse / MLflow artifacts ---
+spark-warehouse/
+metastore_db/
+derby.log
+_checkpoints/
+checkpoints/
+mlruns/
+mlartifacts/
+lakehouse/
+
+# --- Secrets and local config ---
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+.databrickscfg
+
+# --- Terraform ---
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+.terraform.lock.hcl
+crash.log
+
+# --- Databricks Asset Bundles ---
+.databricks/
+
+# --- Python ---
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+.ipynb_checkpoints/
+
+# --- OS / editors ---
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
