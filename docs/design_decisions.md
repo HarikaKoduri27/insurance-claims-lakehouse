@@ -390,3 +390,62 @@ add risk time that never happened and push claims frequency down. Zero claims in
   exposure-based model training exclude both zero-exposure groups. Sensitivities show
   the results with and without each group, separately and together.
 
+## DD-023 · Gold: SQL-first star schema, full recompute with hash-guarded MERGE
+
+**Decision.** One fact at the Silver grain (contract × policy period) with keys to seven
+dimensions: renewal month, contract (SCD2), vehicle band, driver band, area, channel,
+risk type. The contract version is chosen by a range join on `[effective_from,
+effective_to)`. A guard query proves that join neither drops nor multiplies periods,
+and the runner stops before writing if it does. Gold is recomputed from Silver on every
+run. Every table is written with a MERGE that updates only rows whose hash changed and
+deletes rows that disappeared.
+
+**Why.** At 105k rows a full recompute is cheap and removes a whole class of incremental
+bugs. The MERGE keeps it idempotent: a rerun commits no inserted, updated or deleted rows
+(evidence from the Delta history). Static code dimensions carry an `unknown` member
+(`-1`), so an unparseable code can never drop a fact row.
+
+**Privacy.** Bands only. No birth date, licence date or whole-year age exists in any Gold
+table (tested on every table). The fact and the contract dimension are row-level and
+internal. Published numbers come only from the marts and the API view.
+
+**Deferred.** Model outputs on the fact and the policy review queue (with its API view) from
+the first table design need the ML step and were not built. Segment marts are
+one-dimensional (risk type, area, channel, age band) rather than a cross-tab, which would
+mostly produce cells under the suppression threshold.
+
+## DD-024 · Disclosure control: one cell model, complementary suppression, audit gate
+
+**Context.** Groups under 10 contracts must be suppressed, and must not be recoverable
+through another aggregate or view.
+
+**Decision.**
+1. Every published number is an aggregate over one *cell*. Cells are built once from the
+   fact (`04_cells.sql`), and suppression is decided once for all marts. Primary: fewer
+   than 10 distinct contracts. Complementary: in each partition whose total can be known,
+   hide the smallest further cells until at least two are hidden and they hold at least
+   10 contracts together.
+2. Marts publish disjoint groups, not overlapping populations. The six sensitivity
+   populations are sums of three disjoint components, and a population is published only
+   if all its components are. Lapsed-at-renewal and lapse-before-period are split only at
+   portfolio level.
+3. An audit runs before any mart is written. Each cell is a 0/1 vector over atoms. A
+   hidden cell is recoverable by addition and subtraction exactly when its vector is in
+   the span of the published vectors plus public totals (portfolio, mature part, sample).
+   The audit also checks each partition's hidden union when it is under 10 contracts. Any
+   finding stops the run (`DisclosureError`).
+
+**Why.** Cell suppression by itself is known to leak through margins and other tables.
+A rank test is a precise, cheap proof for the exact-recovery case at this size.
+
+**Limits.** Interval (bounds) inference is not modelled. Access control on the internal
+row-level tables is a Unity Catalog task and is not configured.
+
+## DD-025 · The claim-type sample mart stays apart
+
+**Decision.** `mart_claim_type_sample` is built from `silver.claim_type_sample` only. It is
+labelled `SAMPLE ONLY` on every row (`is_sample`, `sample_label`), is suppressed like
+every other mart, is audited in its own domain, and has no key to the fact. Rows are
+the deduplicated sample rows (DD-013), so the row count and the cost total describe the
+same rows.
+

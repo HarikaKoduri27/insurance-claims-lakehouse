@@ -155,3 +155,37 @@ allow-list lives in code with a reason for every exclusion.
 **Privacy.** Exact birth and licence dates live in one restricted table. The main Silver
 table has only whole-year ages, and Gold will get bands only. The Unity Catalog masks are
 planned and not configured, and I say so.
+
+## Step 7: Gold (star schema, suppressed marts, API view contract)
+
+**Star schema.** One fact at the policy-period grain and seven dimensions. The contract
+dimension is SCD Type 2: each period joins to the version whose date range contains its
+start. Before anything is written, a guard query proves the join neither drops nor
+duplicates a period: the fact must have exactly as many rows as Silver.
+
+**Metric populations, not deletions.** The headline claims ratio and frequency exclude the
+two zero-exposure groups (lapsed at renewal, lapsed before the period began). Their
+premium and claim cost are still published in their own columns, and the sensitivity
+mart shows every approved population side by side. Mature and immature periods are never
+mixed in one number.
+
+**Small-group suppression that actually holds.** Hiding a group under 10 contracts is
+easy. The hard part is that "total minus the published rows" gives it back. So:
+- every published number comes from one cell model;
+- when a cell is hidden, the next-smallest cells in the same partition are hidden too;
+- populations are published only when all their parts are;
+- before any mart is written, a linear-algebra check (is this hidden cell in the span
+  of what is published?) proves no hidden cell can be recomputed. If one could be, the
+  run stops.
+
+The tests use a 9-contract group (hidden), an 11-contract group (hidden as a
+complement) and an exactly-10-contract group (published), and run the subtraction attack.
+
+**API without a server.** The API-ready view is a documented contract: fields, types,
+grain, refresh and suppression behaviour. It is a union of mart rows, so it cannot
+reveal anything the marts hide. Building and deploying the server is a later step, and I
+don't claim it.
+
+**Idempotency, with evidence.** Gold is recomputed from Silver every run, but every table
+is written with a hash-guarded MERGE. The second run's Delta commits show zero rows
+inserted, updated or deleted.

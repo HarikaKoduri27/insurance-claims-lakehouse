@@ -84,22 +84,25 @@ Details, rules and results: [silver.md](silver.md).
 | `silver.claim_type_sample` | the four source values | Exact duplicates removed (132 on the real data), `source_row_count`, `is_sample = true`. **Never joined to the policy-period fact.** |
 | `silver.batch_log` | `batch_id` | Bronze batches already merged |
 
-## Gold (planned)
+## Gold (step 7, implemented)
 
-Star schema. Only banded personal and vehicle attributes, with no exact dates.
+Details, ERD, API contract and results: [gold.md](gold.md).
 
 | Table | Type | Contents |
 |---|---|---|
-| `gold.fact_policy_period` | fact, one row per period | Keys to dimensions; `annual_premium`, `claims_cost` (euros), `claims_count`, `exposure_years`, `is_mature`, `lapsed_at_renewal`, model outputs (`predicted_frequency`, `predicted_claims_cost`, `ave_ratio`, `model_version`) |
-| `gold.dim_contract` | dimension | `contract_key`, `risk_type`, `area`, `distribution_channel`, `has_second_driver`, `is_new_business`, `age_band`, `experience_band` |
-| `gold.dim_vehicle` | dimension | `vehicle_key`, `vehicle_age_band`, `power_band`, `vehicle_value_band`, `fuel_type`, `doors` |
-| `gold.dim_date` | dimension | Calendar for period start and end dates |
-| `gold.mart_claims_ratio` | aggregate | By `risk_type × area × distribution_channel × renewal_year × is_mature`: premium, cost, `claims_ratio_headline`, `claims_ratio_all`, contracts, `suppressed` |
-| `gold.mart_frequency_severity` | aggregate | By renewal month and segment: exposure, claims, frequency, claims per period, severity, pure premium, incidence, `suppressed` |
-| `gold.mart_review_queue` | row per flagged period | Rule codes, banded attributes, actual vs. expected values. No personal data. |
-| `gold.v_review_queue_api` | view | Stable, documented columns over the review queue for API consumers |
-| `gold.mart_claim_type_sample` | aggregate | Claim-type mix from the sample only. Labelled sample; groups under 10 contracts suppressed. |
-| `gold.reconciliation_report` | control | Row counts and checksums: source → landing → Bronze → Silver → Gold |
+| `gold.fact_policy_period` | fact, one row per period | Keys to the dimensions; `annual_premium`, `claims_cost` (euros), `claims_count`, `exposure_years`, `maturity`, `lapse_outcome`, `exposure_group`, `in_headline`. Row-level, internal |
+| `gold.dim_contract` | dimension (SCD2) | Contract versions from Silver; the fact joins on `[effective_from, effective_to)` |
+| `gold.dim_renewal_month` | dimension | Calendar month, quarter, maturity |
+| `gold.dim_vehicle_band` | dimension | Vehicle age, power, fuel and 2019 value bands |
+| `gold.dim_driver_band` | dimension | Age band × experience band (no dates, no whole-year ages) |
+| `gold.dim_area`, `gold.dim_channel`, `gold.dim_risk_type` | dimension | Source codes with labels; `-1` = unknown |
+| `gold.mart_portfolio_monthly` | aggregate, suppressed | Headline / zero-exposure / all-period metrics by renewal month |
+| `gold.mart_segment` | aggregate, suppressed | Same metrics by risk type, area, channel and age band, per maturity |
+| `gold.mart_lapse_retention` | aggregate, suppressed | Retention and in-period lapse by renewal month |
+| `gold.mart_sensitivity` | aggregate, suppressed | The six approved populations, all and mature periods |
+| `gold.mart_claim_type_sample` | aggregate, suppressed | Claim-type mix from the sample only, labelled `SAMPLE ONLY` |
+| `gold.api_segment_metrics` | API-ready view contract | Union of the monthly and segment marts; no API server |
 
-Small-group rule: every `mart_*` and view suppresses groups with fewer than 10 distinct
-contracts.
+Deferred to the ML step (not built): model outputs on the fact, `mart_review_queue` and
+its API view. Reconciliation is written to `_control/gold_reconciliation.json` rather
+than to a table.

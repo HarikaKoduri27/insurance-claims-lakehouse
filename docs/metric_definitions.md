@@ -121,8 +121,19 @@ contains no personal data (banded attributes only).
 
 ## Disclosure control
 
-Every Gold aggregate, dashboard query and API output **suppresses groups with fewer than
-10 distinct contracts**: metrics become null and the row is marked `suppressed = true`.
+Every Gold mart and the API-ready view **suppress groups with fewer than 10 distinct
+contracts**: the values become NULL and the row is flagged (`*_suppressed = true`, with a
+reason). Complementary cells are suppressed too, so a hidden group cannot be recomputed
+from totals or other marts, and an audit proves this before any mart is written
+([gold.md](gold.md#suppression), DD-024).
+
+## Implementation
+
+Gold implements these definitions in [`sql/gold/05_marts.sql`](../sql/gold/05_marts.sql):
+`headline_*` columns use the Headline population, `zero_exposure_*` keep the excluded
+groups' premium and cost visible, and `mart_sensitivity` reports the six sensitivity
+populations for all and mature periods. Silver computes the same totals as a check
+(`sql/silver/92_metric_sensitivity.sql`), and Gold reconciles to them on every run.
 
 ## Scope
 
