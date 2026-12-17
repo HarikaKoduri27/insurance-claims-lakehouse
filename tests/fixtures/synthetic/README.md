@@ -14,5 +14,6 @@ Every file in this folder is **hand-written synthetic data** for automated tests
 | `policy_periods_synthetic.csv` | Year-boundary renewals (31 Dec / 1 Jan), both quarantine reasons and a row with both, the structural motorbike gap, a row placed out of file order, one exact duplicate |
 | `policy_periods_malformed_synthetic.csv` | One valid row, one unreadable renewal date, one row with 29 fields (reject paths) |
 | `claim_type_sample_synthetic.csv` | Three claim-type rows including one exact duplicate |
+| `policy_periods_silver_synthetic.csv` | Silver rules (IDs 9301+): a 3-period contract with claims for lagged features and SCD2, a lapse inside the period, a lapse at renewal, a period crossing the 2018-12-31 cut-off, a lapse date before the period start, a 59-day continuity gap, NA / structural motorbike values with two unparseable values, an unparseable ID, one exact duplicate |
 
 Lines end in CRLF like the source. `.gitattributes` keeps git from changing that.
