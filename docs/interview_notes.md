@@ -189,3 +189,49 @@ don't claim it.
 **Idempotency, with evidence.** Gold is recomputed from Silver every run, but every table
 is written with a hash-guarded MERGE. The second run's Delta commits show zero rows
 inserted, updated or deleted.
+
+## Step 8: End-to-end reconciliation
+
+**One report, generated, not typed.** `python -m claims_lakehouse.reconcile build` runs the
+whole pipeline from the checksum-verified raw files in an empty directory, runs it again,
+and writes an aggregate-only JSON. The tables in `docs/reconciliation.md` are rendered
+from that JSON, and a test fails if they drift apart. A real-data test rebuilds the
+evidence from scratch and checks that it reproduces the committed file, so the numbers
+are reproducible rather than asserted.
+
+**Why counts differ between stages.** There are three different kinds of difference, and
+I keep them apart:
+- *Row-level quality rejections:* the 98 quarantined periods, which break a date rule.
+  They are not dropped: they sit in quarantine files and a Bronze quarantine table with
+  reason codes, and source = landed + quarantined holds for rows *and* euros.
+- *Curation:* the 132 exact duplicate rows of the claim-type sample are removed in Silver,
+  with the multiplicity kept in a column. The sample is a separate dataset that never
+  touches the fact.
+- *Metric populations and privacy:* the headline claims ratio excludes zero-exposure
+  periods, and Gold suppresses small groups. Neither removes a row: the fact still equals
+  Silver, and the excluded or hidden values are still counted in every cross-foot.
+
+**Money is preserved.** Premium and claim cost are summed at every stage, from the raw
+strings in the source file to the Gold fact. Source euros = Gold fact euros + quarantined
+euros. The headline, lapsed-at-renewal and lapse-before-period populations add up to all
+periods. The 404 periods that lapsed before they began keep their premium even though
+their exposure is zero.
+
+**Idempotency, measured rather than claimed.** The rerun in the evidence build shows:
+- landing: every batch already landed, every file byte-identical;
+- Bronze: no file ingested, Delta table versions unchanged;
+- Silver: no batch merged, 0 rows changed;
+- Gold: 0 rows inserted, updated or deleted, from the Delta history.
+
+**SCD2 integrity.** A separate SQL check looks for overlapping version ranges, contracts
+without exactly one current version, and fact rows that match zero or several versions.
+All three counts must be zero.
+
+**Leakage and privacy.** The `prior_*` features are recomputed with an independent
+self-join over strictly earlier periods and must match the window-function values on
+every row. Exact birth and licence dates exist only in the restricted schema. Gold has
+bands, no dates and no ages. Small groups are suppressed and audited before publishing.
+
+**Honest boundaries.** Unity Catalog access control, Auto Loader on Databricks and the
+deployed job are marked NOT IMPLEMENTED in the gate table. They need a workspace, and I
+have not configured or tested them.
