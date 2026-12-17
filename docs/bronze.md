@@ -21,7 +21,7 @@ flowchart LR
 
 ## Local Delta OSS vs. Databricks Auto Loader
 
-| | Local (implemented, tested in CI) | Databricks (written, **not yet run**) |
+| | Local (implemented; CI on synthetic data, Docker on real data) | Databricks (written, **not yet run**) |
 |---|---|---|
 | Entry point | `python -m claims_lakehouse.bronze` → `ingest.run` | `autoloader.main(spark)` in a job task |
 | Stream source | Spark Structured Streaming file source, `readStream.format("binaryFile")` | Auto Loader, `readStream.format("cloudFiles")` with `cloudFiles.format=binaryFile` |
@@ -115,12 +115,13 @@ Quarantined rows (98 at landing in the real data) are **not** dropped and not mi
 `policy_period_raw`. They are kept in `policy_period_quarantine` with their reason codes,
 so the equation balances and Silver can decide on them explicitly.
 
-## Real-data status (step 5): pre-flight done, Delta write pending
+## Real-data status (step 5): Delta write validated in Docker
 
-Two kinds of evidence are kept separate here. Only the second one would show that real
-records are in Delta, and **it has not run yet**.
+Two kinds of evidence are kept separate. **A** checked the inputs without Spark. **B** is
+the actual Spark + Delta write of the real data. B passed on 2026-12-16 in the project's
+Docker image.
 
-### A. Pre-flight validation on the real landed data (done, no Spark, no Delta)
+### A. Pre-flight validation on the real landed data (no Spark, no Delta)
 
 Run on 2026-12-16 on the Windows host, against `data/landing/` from step 4. It used
 the engine-free Bronze code (`plan.discover_tasks`, `plan.verify_file`,
@@ -141,29 +142,52 @@ the engine-free Bronze code (`plan.discover_tasks`, `plan.verify_file`,
 | Empty values that Bronze will keep as `""` | `Date_lapse` 70,408 |
 | Lines expected in `claim_type_sample_raw` | 7,366 (132 duplicates kept) |
 
-This shows that the inputs are intact and the numbers *should* reconcile. It does **not**
-show that Spark parsed them or that Delta committed them.
+This showed that the inputs were intact and the numbers *should* reconcile. It did not
+show that Spark parsed them or that Delta committed them: that is B.
 
-### B. Spark + Delta ingestion of the real data (pending)
+### B. Spark + Delta ingestion of the real data (passed)
 
-| Check | Status |
+**Where:** the `claims-lakehouse` Docker image (Python 3.12, Java 17, PySpark 4.3.0,
+delta-spark 4.5.0, `REQUIRE_SPARK=1`), on the development host, on 2026-12-16. The
+git-ignored `data/` folder was mounted into the container and was not copied into the image.
+
+**Command and result:**
+
+```
+docker run --rm -v "${PWD}/data:/app/data" claims-lakehouse pytest -q -rs -m realdata
+.......                                                                  [100%]
+7 passed, 75 deselected, 1 warning in 339.58s (0:05:39)
+```
+
+There are 7 real-data tests: 4 in `test_landing_realdata.py` and 3 in
+`test_bronze_realdata.py`. The test lands the verified source into a temporary
+directory, then runs Bronze twice. The warning is PySpark's notice that pandas 3 is not
+fully supported, and no test depends on it.
+
+**Reconciliation, recounted from the Delta tables after the first run:**
+
+| Check | Result |
 |---|---|
-| 105,457 rows committed to `claims.bronze.policy_period_raw` | **Not yet run** |
-| 98 rows committed to `claims.bronze.policy_period_quarantine` | **Not yet run** |
-| 7,366 rows committed to `claims.bronze.claim_type_sample_raw` | **Not yet run** |
-| Reconciliation recounted from the Delta tables | **Not yet run** |
-| Rerun ingests nothing | **Not yet run** |
+| Rows in `claims.bronze.policy_period_raw` | **105,457**, matching the 105,457 landed |
+| Rows in `claims.bronze.policy_period_quarantine` | **98**, matching the 98 quarantined at landing (January 2018: 24) |
+| Rejected at landing | **0** |
+| Equation | 105,555 = 105,457 + 98 + 0, **balanced** |
+| Batches | **37** landed, 37 in Bronze, every batch balanced, none in Bronze without a landing batch |
+| Rows in `_rescued_data` (field-count mismatch) | 0 |
+| Rows in `claims.bronze.claim_type_sample_raw` | 7,366, matching the 7,366 landed |
+| Files ingested by the first run | 37 policy-period batches, 30 quarantine files, 1 sample file |
+| **Second run (idempotent rerun)** | The streaming checkpoints offered no files, nothing was ingested, and the reconciliation was identical |
 
-These are the assertions in `tests/test_bronze_realdata.py`. Until that test passes in a
-Spark environment, the 105,457 figure is an *expected* count, not an ingested one.
-Why it has not run: DD-018. Spark cannot write on the Windows host without Hadoop
-binaries; Docker Desktop is not responding; GitHub-hosted runners get HTTP 403 from the
-data source.
+**Duplicates in the claim-type sample.** The 132 exact duplicate rows in the source
+sample are **kept** in `claim_type_sample_raw`, because Bronze stores what the source
+delivered. Deduplication is reserved for Silver, with the rule documented there (DD-013,
+DD-016).
 
-What *is* verified with Spark + Delta: all 18 Spark tests on synthetic fixtures, in CI
-(`.github/workflows/ci.yml`, `REQUIRE_SPARK=1`).
+**Evidence file.** The test writes `data/evidence/bronze_reconciliation_realdata.json`
+(per-batch counts, statuses, table names; no records). It stays in the git-ignored
+`data/` folder and is not committed.
 
-### Completing B
+### Reproducing B
 
 **With Docker Desktop** (PowerShell, from the repository root; `data/` is mounted into
 the container, never copied into the image):
@@ -199,9 +223,9 @@ REQUIRE_SPARK=1 pytest -q -rs -m realdata
 `download_data.py` verifies the pinned SHA-256 hashes and row counts. Raw data stays in
 the git-ignored `data/` folder.
 
-**Pass criteria:** `test_bronze_realdata.py` passes 3 of 3 (105,457 / 98 / 0 / 37
-batches / 7,366, every batch balanced, rerun ingests nothing). Only then may the
-README say that real-data Delta ingestion is complete.
+**Pass criteria:** `test_bronze_realdata.py` passes 3 of 3: 105,457 / 98 / 0 / 37
+batches / 7,366, every batch balanced, and the rerun ingests nothing. Met on 2026-12-16,
+see B above.
 
 ## Running
 

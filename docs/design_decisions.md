@@ -269,9 +269,9 @@ rows would make such a batch look "not done" after a lost checkpoint. Hence the 
 
 **Context.** PySpark 4.3.0 + delta-spark 4.5.0 cannot write Delta tables on the Windows
 development host: `java.io.FileNotFoundException: HADOOP_HOME and hadoop.home.dir are
-unset` (no Hadoop `winutils`). Docker Desktop on the host is not responding (its start-up
-failed on the `dockerInference` socket, being repaired separately). There is no other
-Linux environment (WSL has only the stopped `docker-desktop` distribution).
+unset` (no Hadoop `winutils`). At the start of step 5, Docker Desktop on the host was not responding (its start-up
+failed on the `dockerInference` socket; repaired, see below). There was no other
+Linux environment (WSL had only the stopped `docker-desktop` distribution).
 
 **Decision.** No change to the engine (DD-003, DD-004). Spark tests skip only where Spark
 cannot start. CI and the Docker image set `REQUIRE_SPARK=1`, so there they must run.
@@ -282,20 +282,30 @@ per-batch count report. **Its first run failed:** Mendeley answered
 `403 Forbidden` to the GitHub-hosted runner. No workaround is attempted, so the job is
 manual-only.
 
-**Status (step 5).**
-- The Bronze Delta code is verified in CI on synthetic fixtures (all Spark tests pass).
-- On the real data, only a Spark-free pre-flight has run so far: discovery, checksums,
-  schema gate and the split rule. It gave 37 batches, 105,457 + 98 + 0 = 105,555 and
-  0 field-count mismatches.
-- The real-data Delta run (`tests/test_bronze_realdata.py`) is **pending** Docker or
-  another Linux environment with the data.
+**Docker repaired (2026-12-16).** The cause was a stale socket file left by a failed
+start. The repair:
+1. quit all Docker Desktop processes;
+2. delete only the stale file `%LOCALAPPDATA%\Docker\run\dockerInference`;
+3. start Docker Desktop again (installed per-user under
+   `%LOCALAPPDATA%\Programs\DockerDesktop`).
 
-- The pre-flight checks inputs: schema, checksums and expected reconciliation. It is
-  **not** a Spark parse or a Delta commit. Until the real-data test passes, 105,457 is an
-  expected Bronze count, not an ingested one. The two kinds of evidence are kept
-  separate in [bronze.md](bronze.md#real-data-status-step-5-pre-flight-done-delta-write-pending),
-  which also lists the commands that complete the run.
+The engine then answered (`docker version`: server 29.6.2). **No factory reset was done,
+and no images, containers or volumes were deleted.**
 
-**Not done, on purpose.** No unverified Hadoop executables (`winutils`) are downloaded
-onto the host, and Docker Desktop is not factory-reset; existing images and containers
-are kept. Docker is being repaired separately.
+**Status (step 5): real-data Delta ingestion validated in Docker.**
+- The `claims-lakehouse` image was built (Python 3.12.16, OpenJDK 17.0.21, PySpark 4.3.0,
+  delta-spark 4.5.0) and run with the git-ignored `data/` folder mounted.
+- Real-data tests: **7 passed** (4 landing, 3 Bronze). 37 batches; **105,457** rows in
+  `bronze.policy_period_raw`; **98** in `bronze.policy_period_quarantine`; **0** rejected;
+  105,555 = 105,457 + 98 + 0 balanced; 7,366 claim-type sample rows (132 duplicates kept).
+  The second run ingested nothing and gave an identical reconciliation.
+- The Spark-free pre-flight that came before is kept as separate evidence. Both are
+  recorded in [bronze.md](bronze.md#real-data-status-step-5-delta-write-validated-in-docker).
+- The Bronze Delta code also passes all Spark tests on synthetic fixtures in CI.
+
+**Still true.** Spark does not run natively on the Windows host (no `winutils`). Local
+Spark work runs in the Docker image. GitHub-hosted runners still get HTTP 403 from the
+data source, so CI tests synthetic fixtures only.
+
+**Not done, on purpose.** No unverified Hadoop executables (`winutils`) were downloaded
+onto the host, and Docker Desktop was not factory-reset.
