@@ -311,8 +311,9 @@ Headline severity: €389.22 per claim (all), €380.73 (mature). Exposure is 73
 
 **Headline by renewal year** (sum of the published monthly rows; none suppressed): claims
 ratio 0.998 (2015, mature), 0.927 (2016), 0.549 (2017), 0.235 (2018, immature, claims still
-developing). Frequency 0.873, 0.809, 0.441, 0.310. The 2016→2017 step is
-[DRIFT-001](drift_log.md).
+developing). Frequency 0.873, 0.809, 0.441, 0.310. The 2016→2017 change is
+[DRIFT-001](drift_log.md), measured in step 9 as mostly a change in the mix of first- and
+later-observed periods.
 
 **Suppression.** 223 cells; 3 below 10 contracts and 3 complementary:
 - 2 renewal months whose in-period lapse split had a group under 10. Both split cells are

@@ -1,7 +1,9 @@
 # ML plan: claim frequency and annual claim cost
 
-Status: **plan only.** Nothing has been trained yet. Every number reported later will
-come from an actual run, logged in MLflow.
+Status: **superseded by [`ml.md`](ml.md)** (step 9, implemented). This is the plan as
+written before step 9 was specified; differences are listed in
+[ml.md](ml.md#deviations-from-the-earlier-plan). DRIFT-001 below refers to the first
+version of that entry, since rewritten as a composition effect.
 
 These are **pricing-style risk models**, not fraud models: the source has no fraud
 labels, and none are invented.

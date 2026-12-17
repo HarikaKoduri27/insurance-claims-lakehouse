@@ -103,6 +103,10 @@ Details, ERD, API contract and results: [gold.md](gold.md).
 | `gold.mart_claim_type_sample` | aggregate, suppressed | Claim-type mix from the sample only, labelled `SAMPLE ONLY` |
 | `gold.api_segment_metrics` | API-ready view contract | Union of the monthly and segment marts; no API server |
 
-Deferred to the ML step (not built): model outputs on the fact, `mart_review_queue` and
-its API view. Reconciliation is written to `_control/gold_reconciliation.json` rather
+Built in step 9, outside the Gold rebuild (so the Step 8 reconciliation is unchanged):
+`gold.ml_policy_score` (one row per eligible period: cohort, immature flag, predicted
+frequency and severity, expected annual cost, decile, model versions),
+`gold.ml_review_queue` (top expected-cost decile per cohort) and
+`gold.ml_review_queue_summary` (by segment, suppressed). See [`ml.md`](ml.md). Not built:
+model outputs on the fact itself, and an API view of the queue. Reconciliation is written to `_control/gold_reconciliation.json` rather
 than to a table.

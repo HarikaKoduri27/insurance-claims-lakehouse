@@ -103,21 +103,22 @@ policy period**, not per individual claim. Rows with `claims_count = 0` add noth
 
 > **AvE = SUM(actual claims_count) / SUM(predicted claims_count)**, and the same for cost
 
-Predicted values come from the frequency and cost models (see [`ml_plan.md`](ml_plan.md)).
-AvE > 1 means more claims than the model expected.
+Predicted values come from the frequency and severity models (see [`ml.md`](ml.md)).
+AvE > 1 means more claims than the model expected. Expected claims = predicted rate ×
+exposure-years; expected cost = predicted rate × predicted severity × exposure-years.
 
 ## Policy review queue (not a fraud queue)
 
-A period enters the queue when at least one documented rule fires:
+**Implemented (step 9):** the top decile of **expected annual cost** (predicted frequency ×
+predicted severity, known at the renewal date) within each scoring cohort
+(`train_in_sample`, `test_out_of_time`, `immature_2018`), ties broken by contract id. It is
+a prioritization list for human review, not a claim, underwriting or pricing decision.
+Row-level queue tables carry no personal attributes; the segment summary suppresses groups
+under 10 contracts with complementary suppression. See [`ml.md`](ml.md#scoring-and-the-review-queue).
 
-| Rule code | Condition |
-|---|---|
-| `COST_ABOVE_EXPECTED` | Mature period, actual cost > 3 × predicted cost and actual cost > 1,000 euros |
-| `CLAIM_AFTER_LAPSE` | Claim cost > 0 and `lapsed_at_renewal` |
-| `HIGH_COST_TO_PREMIUM` | `claims_cost > 10 × annual_premium` |
-
-Thresholds are starting points, to be reported with the volume each one flags. The queue
-contains no personal data (banded attributes only).
+Not implemented: the rule-based flags of the first design (`COST_ABOVE_EXPECTED`,
+`CLAIM_AFTER_LAPSE`, `HIGH_COST_TO_PREMIUM`). The approved step 9 scope defined the queue as
+the top expected-cost decile instead.
 
 ## Disclosure control
 

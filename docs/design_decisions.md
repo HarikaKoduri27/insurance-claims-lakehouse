@@ -449,3 +449,63 @@ every other mart, is audited in its own domain, and has no key to the fact. Rows
 the deduplicated sample rows (DD-013), so the row count and the cost total describe the
 same rows.
 
+
+## DD-026 · ML population, chronological split and selection rule
+
+**Decision.** Train and evaluate only on mature, headline (not lapsed at renewal or before
+the period), exposure > 0 periods. Train on renewals Nov 2015 – Jun 2017, test on Jul –
+Dec 2017; 2018 is scored and flagged immature, never trained on or evaluated. Choose
+between baseline (GLM) and challenger (gradient boosting) on a validation slice inside the
+training window (fit Nov 2015 – Dec 2016, validate Jan – Jun 2017); the challenger wins
+only with a lower validation deviance. The test set is used once, after selection.
+
+**Why.** A random split would let a contract's later period train a model judged on its
+earlier one. A pre-fixed rule stops test-set shopping.
+
+**Consequence (observed).** On the test set the full-feature GBM beat the selected GLM;
+the GLM stays selected, and both are reported.
+
+## DD-027 · Exposure offset and two-stage expected cost
+
+**Decision.** Frequency: rate target with exposure as sample weight (equivalent to a
+log-exposure offset under Poisson loss). Severity: Gamma on cost per claim, periods with
+claims only, weighted by claim count. Expected annual cost = frequency × severity; a
+Tweedie GLM on pure premium is the reported alternative.
+
+**Why.** Exposure is realized only after a possible lapse, so it is an offset, never a
+feature. Two stages keep "how often" and "how much" separately visible.
+
+**Observed.** Severity does not beat the flat average on the test set; the expected cost
+is effectively driven by frequency.
+
+## DD-028 · The prior-period claims pattern: caveat, ablation, strata
+
+**Context.** On the real data a period's claims depend almost deterministically on the
+previous period's (1.5% of periods claim after a claim-free period, 66% after three or
+more claims). The cause is unknown.
+
+**Decision (approved).** Keep the approved features in the main models, lead every
+document with the caveat, and do not headline their ranking statistics. Report a
+first-class ablation without the prior-claims family, the prior-period count and
+`prior_policies_in_force` (which is 0 exactly on first-observed periods, so it would
+re-introduce the indicator), with the same split, rule, metrics, calibration and
+populations. Report every metric separately for first- and later-observed periods.
+
+**Why.** The features are timing-valid, but their performance is not ordinary pricing
+performance; the ablation shows what ordinary rating factors achieve here.
+
+## DD-029 · Scores and review queue in Gold, outside the Gold rebuild
+
+**Decision.** `python -m claims_lakehouse.ml` writes `gold.ml_policy_score`,
+`gold.ml_review_queue` (top expected-cost decile per cohort) and
+`gold.ml_review_queue_summary` (segments, suppressed with the DD-024 rule). They are not in
+`GOLD_TABLES`. Row-level tables carry only the contract id, renewal date and month, model
+outputs, flags and model versions: no personal dates, ages or bands.
+
+**Why.** The Step 8 reconciliation evidence and its reproduction test cover the Gold
+rebuild; keeping ML outputs separate leaves them unchanged. Bands on a row-level queue
+would add quasi-identifiers without helping a reviewer, who can join to the fact under
+access control.
+
+**Limits.** The queue is a prioritization list, not a decision. Access control on the
+row-level tables (Unity Catalog) is not configured.
