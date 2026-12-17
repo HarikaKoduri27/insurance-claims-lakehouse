@@ -43,3 +43,12 @@ def test_no_raw_data_is_committed():
         )
     ]
     assert offenders == [], f"raw data must not be committed: {offenders}"
+
+
+def test_committed_evidence_is_only_the_aggregate_summary():
+    """docs/evidence/ holds the aggregate-only JSON and nothing record-level."""
+    tracked = [f for f in _git_tracked_files() if f.startswith("docs/evidence/")]
+    assert set(tracked) <= {"docs/evidence/reconciliation_summary.json"}
+    on_disk = ROOT / "docs" / "evidence"
+    if on_disk.is_dir():
+        assert {p.name for p in on_disk.iterdir()} <= {"reconciliation_summary.json"}
