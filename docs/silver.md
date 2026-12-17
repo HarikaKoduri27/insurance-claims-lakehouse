@@ -49,6 +49,7 @@ the later ones, and the SCD2 history is rebuilt for those contracts only.
 | `07_claim_type_sample.sql` | Deduplicate the claim-type sample; MERGE (full refresh semantics, `WHEN NOT MATCHED BY SOURCE THEN DELETE`) |
 | `08_log_batches.sql` | Record the processed batch_ids (written last, so a failed run is simply repeated) |
 | `90_reconciliation.sql`, `91_reconciliation_by_batch.sql` | Scalar and per-batch reconciliation against Bronze |
+| `92_metric_sensitivity.sql` | Premium, claim cost, claims, exposure, claims ratio and frequency per metric population (headline, each exclusion alone, none, and each excluded group on its own), for all and mature periods |
 
 Placeholders like `${t_policy_period}` become ``delta.`<path>` `` locally and
 `claims.silver.policy_period` on Databricks (`Target.sql_ref`). A bare `$` such as a
@@ -143,21 +144,24 @@ Cut-off: `DATA_CUTOFF = 2018-12-31` (end of the observed renewals).
 |---|---|
 | `lapsed_at_renewal` | `contract_lapse_date = period_start_date`: the period was never in force. Exposure 0 |
 | `lapse_in_period` | `period_start_date < contract_lapse_date < period_end_date` |
-| `lapse_before_period` | `contract_lapse_date < period_start_date` (see finding below) |
-| `observed_end_date` | start if `lapsed_at_renewal`, else the earliest of `period_end_date`, the lapse date (if inside the period) and the cut-off |
+| `lapse_before_period` | `contract_lapse_date < period_start_date`: lapsed before the period began. Exposure 0 (DD-022) |
+| `observed_end_date` | start if `lapsed_at_renewal` or `lapse_before_period`, else the earliest of `period_end_date`, the lapse date (if inside the period) and the cut-off |
 | `exposure_years` | `greatest(datediff(observed_end_date, period_start_date), 0) / 365.25`, 6 decimals |
 | `is_mature` | `period_end_date <= 2018-12-31`. Every 2018 period ends in 2019, so all 2018 periods are immature, as required |
 
 A lapse on or after the period end does not shorten the period (the policy ran the full
 year).
 
-**Finding: lapse date before the period start (404 real rows).** In 404 rows (404
-contracts) the contract's lapse date is earlier than the period start, by 1–336 days. All
-are the contract's last period, and none has claims. The approved exposure rule
-does not cover this case. Silver applies the rule as approved (the lapse is not inside
-the period, so full exposure) and flags the rows with `lapse_before_period = true`. The
-alternative (treat as not in force, exposure 0) is an open decision for review and has
-**not** been applied.
+**Lapse date before the period start (DD-022, approved).** In 404 real rows (404
+contracts) the contract's lapse date is earlier than the period start, by 1–336 days.
+All are the contract's last period and none has claims. The contract had already
+lapsed when the period was due to begin, so no cover was in force and the insurer was
+never at risk: `exposure_years = 0`, as for a lapse at renewal. The rows stay in Silver
+with their premium (130,032.57 euros in total) and claim cost unchanged, and keep the
+`lapse_before_period` flag. They are excluded only in metric populations: the headline
+claims ratio and exposure-based model training leave out both zero-exposure groups, and
+the sensitivities show each group separately and together
+([metric definitions](metric_definitions.md#populations)).
 
 ## Derived attributes
 
@@ -217,16 +221,17 @@ Bronze rows processed = Silver rows + superseded versions + parse-error rows
 
 A superseded version is an older Bronze version of a key that a newer one replaced. The
 run also reports NA/empty → null counts per column, retained parse failures, lapse
-flags, mature/immature, exposure totals, continuity gaps and overlaps, SCD2 counts, the
+flags, mature/immature, exposure totals, premium and claim cost (overall and for the
+lapse-before-period group), continuity gaps and overlaps, SCD2 counts, the
 sample's input/output/duplicates, and the Bronze quarantine count (kept apart, not
-read by Silver).
+read by Silver). The metric sensitivity totals go to `silver_metric_sensitivity.csv`.
 
 ## Tests
 
 | File | Where | What |
 |---|---|---|
 | `tests/test_silver_sql.py` | everywhere (no Spark) | splitter, placeholder rendering, every placeholder supplied, file order, lag window frames, Bronze-only columns not read, restricted dates only in the restricted table, feature allow-list |
-| `tests/test_silver_spark.py` | CI + Docker (`spark`) | schema, typing, NA → null, retained parse errors, key rejects, exposure, cut-off, maturity, `lapse_before_period`, bands, lags, **future-invariance property test**, reconciliation, SCD2 (versions, one current, no overlap, gap reported), sample dedup, rerun and lost batch log, CDC update and stale version, late and out-of-order batches |
+| `tests/test_silver_spark.py` | CI + Docker (`spark`) | schema, typing, NA → null, retained parse errors, key rejects, exposure, cut-off, maturity, `lapse_before_period` (exposure 0, premium and cost kept, row present), zero exposure only for the two not-at-risk cases, sensitivity populations as filters, bands, lags, **future-invariance property test**, reconciliation, SCD2 (versions, one current, no overlap, gap reported), sample dedup, rerun and lost batch log, CDC update and stale version, late and out-of-order batches |
 | `tests/test_silver_realdata.py` | Docker with `data/` (`realdata`) | real counts below, rerun no-op |
 
 Fixture: [`tests/fixtures/synthetic/policy_periods_silver_synthetic.csv`](../tests/fixtures/synthetic/policy_periods_silver_synthetic.csv)
@@ -234,10 +239,10 @@ Fixture: [`tests/fixtures/synthetic/policy_periods_silver_synthetic.csv`](../tes
 
 ## Real-data results (Docker)
 
-Run on 2026-12-16 in the `claims-lakehouse` image (PySpark 4.3.0, delta-spark 4.5.0) with
-the git-ignored `data/` folder mounted: land → Bronze → Silver → Silver again. **5/5
-Silver real-data tests passed**, and the whole suite passed in the same run (**120 passed**,
-including 12 real-data tests, 19 min 36 s). The evidence file
+Run on 2026-12-16 in the rebuilt `claims-lakehouse` image (PySpark 4.3.0, delta-spark
+4.5.0) with the git-ignored `data/` folder mounted: land → Bronze → Silver → Silver
+again. The figures below are **after the DD-022 change** (zero exposure for
+lapse-before-period rows). Test runs are in [Test runs](#test-runs). The evidence file
 `data/evidence/silver_reconciliation_realdata.json` stays git-ignored.
 
 **Bronze → Silver**
@@ -269,11 +274,45 @@ including 12 real-data tests, 19 min 36 s). The evidence file
 | Mature periods (end ≤ 2018-12-31) | 69,689 |
 | Immature periods | 35,768 (all start in 2018; immature outside 2018: 0) |
 | `lapsed_at_renewal` (exposure 0) | 14,431 |
-| `lapse_in_period` (exposure cut at the lapse) | 3,518 |
-| `lapse_before_period` (flagged, full exposure, open: DD-022) | 404 (332.24 exposure years) |
-| Zero-exposure rows | 14,431 |
-| Total exposure | 74,277.22 years (mature periods: 57,786.16) |
+| `lapse_in_period` (lapsed during the period; exposure cut at the lapse) | 3,518 |
+| `lapse_before_period` (exposure 0, DD-022) | 404, exposure 0.00 years |
+| Zero-exposure rows | 14,835 = 14,431 + 404 |
+| Total exposure | **73,944.99 years** (mature periods: 57,496.33) |
+| Before DD-022, for comparison | 74,277.22 years total, 332.24 of them on the 404 rows (mature: 57,786.16) |
 | Continuity gaps / overlaps between consecutive periods | 0 / 0 |
+
+**Lapse-before-period rows are kept with their values**
+
+| Measure | Value |
+|---|---|
+| Rows in Silver | 404 (none removed) |
+| `annual_premium` total | 130,032.57 euros (unchanged) |
+| `claims_cost` total | 0.00 euros (none had claims) |
+| Exposure | 0.00 years |
+
+**Metric sensitivity totals** (`92_metric_sensitivity.sql`; euros; claims ratio =
+claim cost ÷ annual premium; frequency = claims ÷ exposure years). These are
+reconciliation totals from Silver, not the published Gold metrics.
+
+| Scope | Population | Periods | Annual premium | Claim cost | Claims | Exposure yrs | Claims ratio | Frequency |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| all | **headline (excl. both)** | 90,622 | 28,315,897.24 | 16,166,282.56 | 41,535 | 73,944.99 | 0.5709 | 0.5617 |
+| all | excl. lapsed at renewal | 91,026 | 28,445,929.81 | 16,166,282.56 | 41,535 | 73,944.99 | 0.5683 | 0.5617 |
+| all | excl. lapse before period | 105,053 | 33,188,841.66 | 16,186,963.79 | 41,610 | 73,944.99 | 0.4877 | 0.5627 |
+| all | all periods | 105,457 | 33,318,874.23 | 16,186,963.79 | 41,610 | 73,944.99 | 0.4858 | 0.5627 |
+| all | only lapsed at renewal | 14,431 | 4,872,944.42 | 20,681.23 | 75 | 0 | 0.0042 | — |
+| all | only lapse before period | 404 | 130,032.57 | 0.00 | 0 | 0 | 0.0000 | — |
+| mature | **headline (excl. both)** | 58,940 | 18,554,239.43 | 13,871,078.37 | 36,433 | 57,496.33 | 0.7476 | 0.6337 |
+| mature | excl. lapsed at renewal | 59,230 | 18,645,403.85 | 13,871,078.37 | 36,433 | 57,496.33 | 0.7439 | 0.6337 |
+| mature | excl. lapse before period | 69,399 | 22,073,963.56 | 13,875,596.69 | 36,471 | 57,496.33 | 0.6286 | 0.6343 |
+| mature | all periods | 69,689 | 22,165,127.98 | 13,875,596.69 | 36,471 | 57,496.33 | 0.6260 | 0.6343 |
+| mature | only lapsed at renewal | 10,459 | 3,519,724.13 | 4,518.32 | 38 | 0 | 0.0013 | — |
+| mature | only lapse before period | 290 | 91,164.42 | 0.00 | 0 | 0 | 0.0000 | — |
+
+Excluding the lapse-before-period rows changes the headline claims ratio by about 0.003
+(0.5683 → 0.5709 for all periods; 0.7439 → 0.7476 mature). Excluding the lapsed-at-renewal
+rows has the larger effect (0.4858 → 0.5683 all; 0.6260 → 0.7439 mature). The all-period
+ratios include immature 2018 periods and understate claims (DD-009).
 
 **SCD2 and restricted dates**
 
@@ -296,3 +335,12 @@ including 12 real-data tests, 19 min 36 s). The evidence file
 
 **Rerun.** The second Silver run found no new batches and produced an identical
 reconciliation.
+
+## Test runs
+
+| Run | Result |
+|---|---|
+| Docker, full suite with `data/` mounted, DD-022 change (2026-12-16) | 122 passed, 1 failed in 13 min 46 s. The one failure was the test's own expected total: it pinned 73,944.98 (74,277.22 − 332.24, a difference of two rounded figures), and the run gave 73,944.99 (the total rounded once). The pin was corrected to the confirmed value |
+| Docker, `tests/test_silver_realdata.py` after the correction, rebuilt image | **6 passed** in 3 min 27 s |
+| Docker, full suite before the DD-022 change | 120 passed (19 min 36 s) |
+| CI (GitHub Actions, synthetic only) | see the README and the commit's CI run |

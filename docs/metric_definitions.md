@@ -9,30 +9,57 @@ All amounts are in **euros**. Definitions follow Segura-Gisbert, Lledó & Pavía
 
 ## Populations
 
+Populations are **filters**. No premium or claim cost is ever deleted to build one: the
+values of excluded periods stay in Silver and Gold and are reported in their own rows.
+
 | Name | Rows included |
 |---|---|
 | **All periods** | Every landed (non-quarantined) policy period |
-| **Headline** | All periods except `lapsed_at_renewal` |
+| **Headline** | All periods except the two zero-exposure groups: `lapsed_at_renewal` (DD-010) and `lapse_before_period` (DD-022) |
 | **Mature** | `is_mature = true` (period ended by 31/12/2018) |
 | **Model** | Mature ∩ Headline ∩ `exposure_years > 0` |
+
+**Zero-exposure groups.** A period has `exposure_years = 0` exactly when it was never at
+risk:
+- `lapsed_at_renewal`: the contract was terminated on the renewal date, so the period
+  never ran;
+- `lapse_before_period`: the contract had already lapsed before the period was due to
+  begin, so no cover was in force on any day of the period.
+
+Both groups are excluded from the headline claims ratio and from exposure-based model
+training. They are kept, flagged and shown in the sensitivities.
 
 Immature periods are never dropped from tables. Metrics on them are labelled
 "immature", because their claims are incomplete (DD-009).
 
 ## Claims ratio
 
-> **claims_ratio = SUM(claims_cost) / SUM(annual_premium)**, over a segment
+> **claims_ratio = SUM(claims_cost) / SUM(annual_premium)**, over a population or segment
 
 - Called *claims ratio*, **not** loss ratio. The denominator is the annual premium after
   taxes and including expenses, not earned premium, so the ratio is lower than a
   net-of-expense loss ratio would be. The numerator is incurred-like (payments plus
   reserves) as at the 2019 extraction, so recent periods are still developing. No
   inflation adjustment is made.
-- Always published as a pair:
-  - `claims_ratio_headline`: Headline population (excludes `lapsed_at_renewal`).
-  - `claims_ratio_all`: All periods (includes `lapsed_at_renewal`).
-- Both pairs are also given for the **mature** subset. The all-period figure mixes in
-  immature periods and understates claims.
+- `claims_ratio_headline` uses the Headline population (excludes both zero-exposure
+  groups).
+- **Sensitivities** are always reported next to the headline, for all periods and for
+  the mature subset:
+
+| Population | Excludes |
+|---|---|
+| `headline_excl_both` | `lapsed_at_renewal` and `lapse_before_period` (headline) |
+| `excl_lapsed_at_renewal` | `lapsed_at_renewal` only |
+| `excl_lapse_before_period` | `lapse_before_period` only |
+| `all_periods` | nothing |
+| `only_lapsed_at_renewal`, `only_lapse_before_period` | everything else: shows the premium and cost the exclusions remove |
+
+  Silver already computes these totals (premium, claim cost, claims, exposure, claims
+  ratio, frequency) on each run as a reconciliation check
+  (`sql/silver/92_metric_sensitivity.sql`, written to
+  `_control/silver_metric_sensitivity.csv`). The published Gold metrics will use the
+  same population definitions.
+- The all-period figure mixes in immature periods and understates claims.
 - Context (profile, all landed rows incl. lapsed-at-renewal): portfolio
   SUM(cost)/SUM(premium) = 0.4861. Gold figures will be computed by the pipeline and
   reported from the run.
@@ -41,15 +68,21 @@ Immature periods are never dropped from tables. Metrics on them are labelled
 
 > **exposure_years = (observed_end_date − period_start_date) / 365.25**, floored at 0
 
-`observed_end_date = least(period_end_date, lapse date inside the period, 2018-12-31)`.
-Lapsed-at-renewal periods have exposure 0 (DD-010).
+`observed_end_date = least(period_end_date, lapse date inside the period, 2018-12-31)`,
+or `period_start_date` (exposure 0) when the period was never at risk: lapsed at
+renewal (DD-010) or lapsed before the period began (DD-022).
+
+Why zero for a lapse before the period: exposure is time at risk. A contract that ended
+before the period started gave the insurer no risk in that period. A full year of
+exposure for it would invent risk time, add exposure with no possible claims, and bias
+frequency downward. Its premium and claim cost are still recorded; only exposure is 0.
 
 ## Claim frequency
 
 > **frequency = SUM(claims_count) / SUM(exposure_years)**, claims per exposure-year
 
 Also shown as **claims per period** = SUM(claims_count) / COUNT(periods), so the effect
-of the exposure adjustment is visible. Reported on the Mature population for trends.
+of the exposure adjustment is visible. Reported on Mature ∩ Headline for trends: zero-exposure periods add no exposure, and counting their periods or claims would distort both figures. The sensitivity table shows frequency for each population.
 
 ## Severity
 

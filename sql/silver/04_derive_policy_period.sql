@@ -48,9 +48,10 @@ exposure AS (
     SELECT
         f.*,
         -- Earliest of: next renewal, a lapse inside the period, the data cut-off.
-        -- A contract that lapsed on its renewal date has zero exposure (DD-010).
+        -- Zero exposure when the contract was never at risk in the period: it lapsed on
+        -- the renewal date (DD-010) or before the period began (DD-022).
         CASE
-            WHEN f.lapsed_at_renewal THEN f.period_start_date
+            WHEN f.lapsed_at_renewal OR f.lapse_before_period THEN f.period_start_date
             ELSE least(
                 f.period_end_date,
                 CASE WHEN f.lapse_in_period THEN f.contract_lapse_date END,

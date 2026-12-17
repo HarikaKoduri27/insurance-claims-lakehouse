@@ -126,11 +126,26 @@ def test_cut_off_and_maturity(built):
     assert all(r["is_mature"] == (r["renewal_year"] < 2018) for r in rows.values())
 
 
-def test_lapse_before_period_is_flagged_and_keeps_approved_exposure(built):
+def test_lapse_before_period_has_zero_exposure_and_keeps_its_values(built):
+    """DD-022: the contract lapsed before the period began, so it was never at risk in it.
+    The row stays in Silver with its premium and claim cost; only exposure is 0."""
     _, _, rows = built
-    r = rows[(9305, D("2017-02-01"))]
+    r = rows[(9305, D("2017-02-01"))]  # present in Silver
     assert r["lapse_before_period"] is True and not r["lapsed_at_renewal"]
-    assert r["exposure_years"] == exposure(D("2017-02-01"), D("2018-02-01"))
+    assert not r["lapse_in_period"]
+    assert r["observed_end_date"] == D("2017-02-01")
+    assert r["exposure_years"] == 0
+    assert r["annual_premium"] == Decimal("412.37")  # as delivered in the fixture
+    assert r["claims_cost"] == Decimal("75.50") and r["claims_count"] == 1
+    assert r["is_mature"] is True  # maturity is unaffected
+
+
+def test_zero_exposure_only_for_the_two_not_at_risk_cases(built):
+    _, _, rows = built
+    zero = {k for k, r in rows.items() if r["exposure_years"] == 0}
+    assert zero == {(9303, D("2017-05-01")), (9305, D("2017-02-01"))}
+    for r in rows.values():
+        assert (r["exposure_years"] == 0) == (r["lapsed_at_renewal"] or r["lapse_before_period"])
 
 
 def test_bands(built):
@@ -267,7 +282,35 @@ def test_reconciliation_explains_every_row(built):
         == s["silver_rows"] + s["superseded_versions"] + s["parse_error_rows"]
     )
     assert s["bronze_fuel_na"] == s["silver_fuel_null"] == 1
+    assert s["lapse_before_period_rows"] == 1 and s["exposure_years_lapse_before_period"] == 0
+    assert s["premium_lapse_before_period"] == Decimal("412.37")
+    assert s["claims_cost_lapse_before_period"] == Decimal("75.50")
+    assert s["zero_exposure_rows"] == s["lapsed_at_renewal_rows"] + s["lapse_before_period_rows"]
+    assert s["premium_total"] == Decimal("3432.37") and s["claims_cost_total"] == Decimal("1045.90")
     assert s["balanced"]
+
+
+def test_metric_sensitivity_populations_are_filters_not_deletions(built):
+    _, report, _ = built
+    sens = {(r["scope"], r["population"]): r for r in report["metric_sensitivity"]}
+    full = sens[("all", "all_periods")]
+    head = sens[("all", "headline_excl_both")]
+    lbp = sens[("all", "only_lapse_before_period")]
+    lar = sens[("all", "only_lapsed_at_renewal")]
+    assert (full["periods"], head["periods"], lbp["periods"], lar["periods"]) == (11, 9, 1, 1)
+    assert sens[("all", "excl_lapse_before_period")]["periods"] == 10
+    assert sens[("all", "excl_lapsed_at_renewal")]["periods"] == 10
+    # every excluded euro is still visible in the "only_*" rows
+    assert (
+        full["annual_premium"]
+        == head["annual_premium"] + lbp["annual_premium"] + lar["annual_premium"]
+    )
+    assert full["claims_cost"] == head["claims_cost"] + lbp["claims_cost"] + lar["claims_cost"]
+    assert head["annual_premium"] == Decimal("2720.00") and head["claims_cost"] == Decimal("970.40")
+    assert head["claims_ratio"] == Decimal("0.3568")
+    assert lbp["exposure_years"] == 0 and lar["exposure_years"] == 0
+    assert head["exposure_years"] == full["exposure_years"]  # excluded rows carry no exposure
+    assert sens[("mature", "all_periods")]["periods"] == 10  # 9304 crosses the cut-off
 
 
 # ------------------------------------------------------------------ SCD Type 2

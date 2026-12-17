@@ -17,7 +17,8 @@ labels, and none are invented.
 ## Population and time split
 
 Model population = mature periods (`period_end_date <= 2018-12-31`) that are **not**
-lapsed at renewal, have exposure > 0, and were not quarantined (see
+lapsed at renewal, did **not** lapse before the period began (DD-022), have exposure > 0,
+and were not quarantined (see
 [`metric_definitions.md`](metric_definitions.md)).
 
 | Split | Renewal dates (`period_start_date`) | Why |
@@ -52,7 +53,7 @@ model that includes `renewal_year` compared against one that does not.
 |---|---|
 | `N_claims_history`, `R_Claims_history` | End-of-data snapshots that include future periods (DD-007). Never leave Bronze. |
 | `Seniority`, `Max_policies`, `Max_products`, `Payment` | Constant per contract → potential end-of-data snapshots, look-ahead risk (DD-008, approved). Bronze only, never features. |
-| `Lapse`, `Date_lapse`, `lapsed_at_renewal` | Describe what happened during or after the period |
+| `Lapse`, `Date_lapse`, `lapsed_at_renewal`, `lapse_in_period`, `lapse_before_period` | Describe what happened during or after the period |
 | `Value_vehicle` | Market value on 31/12/2019, after the period. Excluded unless a documented justification is approved. |
 | `claims_count`, `claims_cost` of the same period | Targets |
 | `contract_id`, raw dates | Identifiers |

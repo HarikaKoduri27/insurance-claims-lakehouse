@@ -63,8 +63,8 @@ dashboards.
 | `is_mature` | `period_end_date <= 2018-12-31` (DD-009) |
 | `lapsed_at_renewal` | `contract_lapse_date = period_start_date` (DD-010) |
 | `lapse_in_period` | `period_start_date < contract_lapse_date < period_end_date` |
-| `lapse_before_period` | `contract_lapse_date < period_start_date`. Retained flag; 404 real rows; exposure kept full under the approved rule, open for review (DD-022) |
-| `observed_end_date` | `least(period_end_date, contract_lapse_date if lapse_in_period, 2018-12-31)`; equals `period_start_date` when `lapsed_at_renewal` |
+| `lapse_before_period` | `contract_lapse_date < period_start_date`: the contract lapsed before the period began. Retained flag; 404 real rows; exposure 0, premium and claim cost kept (DD-022) |
+| `observed_end_date` | `least(period_end_date, contract_lapse_date if lapse_in_period, 2018-12-31)`; equals `period_start_date` when `lapsed_at_renewal` or `lapse_before_period` (exposure 0) |
 | `exposure_years` | `datediff(observed_end_date, period_start_date) / 365.25`, floored at 0 |
 | `period_seq` | 1, 2, 3… order of the period within its contract |
 | `is_new_business` | `contract_start_date = period_start_date` |

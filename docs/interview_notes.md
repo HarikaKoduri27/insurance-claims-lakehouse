@@ -135,13 +135,16 @@ the data says.
 
 **Exposure and maturity.** Exposure stops at the earliest of: period end, a lapse inside
 the period, or the 2018-12-31 cut-off. It is zero when the contract lapsed exactly at
-renewal. All 2018 periods are immature because their claims were still developing when
+renewal or before the period began. All 2018 periods are immature because their claims were still developing when
 the data was extracted.
 
 **A data finding I did not paper over.** 404 contracts have a lapse date *before* their
-last period started. The approved rule gives them full exposure. I kept the rule, added
-a flag, counted it in the reconciliation and raised it for a decision instead of quietly
-changing the definition.
+last period started. The first exposure rule gave them a full year of exposure. I kept
+the rule, flagged the rows, counted them and raised it for a decision instead of quietly
+changing the definition. The owner decided on zero exposure: no cover was in force, so
+there was no time at risk. The rows, their premium and their claim cost all stay. Only
+the metric populations exclude them, and the sensitivity table shows each choice side
+by side.
 
 **Leakage, proven by a test.** Lag windows end one row before the current period. The
 test runs the production SQL on random contracts, then rewrites and adds *future*

@@ -353,26 +353,40 @@ is the honest history, not a modelling choice.
 ## DD-021 · Exposure, maturity and lapse flags
 
 **Decision.** `observed_end_date` = period start if the contract lapsed at renewal (lapse
-date = period start); otherwise the earliest of period end, a lapse inside the period,
-and the cut-off 2018-12-31. `exposure_years = days / 365.25`. `is_mature = period_end_date
+date = period start) or before the period began (DD-022); otherwise the earliest of
+period end, a lapse inside the period, and the cut-off 2018-12-31. `exposure_years = days / 365.25`. `is_mature = period_end_date
 <= 2018-12-31`, so all 2018 periods are immature (claims still developing when the data
 was extracted in 2019).
 
 **Why.** Exposure is the offset of the frequency model (ml_plan.md). A period cannot
 count beyond the lapse, beyond the observed window, or at all if it was never in force.
 
-## DD-022 · Finding: 404 lapse dates before the period start (open)
+## DD-022 · Lapse date before the period start: zero exposure (approved)
 
 **Observed (real data, Silver profiling).** 404 rows (404 contracts) have
 `contract_lapse_date < period_start_date`, by 1–336 days (median 62). All are the
 contract's last period; none has claims; their annual premium totals 130,032.57 euros.
-The approved exposure rule (DD-021) does not foresee this case.
+The first exposure rule (DD-021) did not cover this case. Under it these rows carried
+full exposure (332.24 exposure years in total).
 
-**Decision so far.** No design change. The approved rule is applied (the lapse is not
-inside the period → full exposure), and the rows carry the retained flag
-`lapse_before_period = true`, counted in the reconciliation.
+**Decision (approved by the project owner, 2026-12-16).** `exposure_years = 0` for
+every period with `lapse_before_period = true`, the same treatment as
+`lapsed_at_renewal` (DD-010). `observed_end_date` equals the period start for both.
 
-**Open for review.** Treat these periods as not in force (exposure 0, like
-`lapsed_at_renewal`), or keep full exposure. The choice affects claims frequency and the
-claims ratio for those contracts only. Nothing is decided until the owner reviews it.
+**Why zero exposure.** Exposure measures time at risk. If the contract had already
+lapsed when the period was due to begin, no cover was in force at any point in that
+period, so the insurer was never at risk in it. Giving it a full year of exposure would
+add risk time that never happened and push claims frequency down. Zero claims in all
+404 rows is consistent with that.
+
+**What does not change.**
+- All 404 rows stay in `silver.policy_period`. Nothing is deleted.
+- Their `annual_premium` (130,032.57 euros in total) and `claims_cost` are kept exactly
+  as delivered.
+- The `lapse_before_period` flag stays, and the reconciliation reports the group's
+  rows, premium, claim cost and exposure.
+- Exclusion happens only in metric population definitions
+  ([metric_definitions.md](metric_definitions.md)). The headline claims ratio and
+  exposure-based model training exclude both zero-exposure groups. Sensitivities show
+  the results with and without each group, separately and together.
 

@@ -139,7 +139,10 @@ def reconcile(spark, settings: Settings, params: dict[str, str]) -> dict:
         and s["sample_source_rows_represented"] == s["sample_bronze_rows"]
     )
     s["sample_duplicates_removed"] = s["sample_bronze_rows"] - s["sample_silver_rows"]
-    report = {"summary": s, "batches": by_batch}
+    sensitivity = [
+        r.asDict() for r in run_file(spark, sql / "92_metric_sensitivity.sql", params).collect()
+    ]
+    report = {"summary": s, "batches": by_batch, "metric_sensitivity": sensitivity}
     write_reports(settings.lakehouse_dir / "_control", report)
     return report
 
@@ -156,3 +159,11 @@ def write_reports(control: Path, report: dict) -> None:
         writer.writeheader()
         writer.writerows(rows)
     os.replace(tmp, control / "silver_reconciliation_by_batch.csv")
+    rows = report.get("metric_sensitivity", [])
+    if rows:
+        tmp = control / "silver_metric_sensitivity.csv.tmp"
+        with tmp.open("w", newline="", encoding="utf-8") as fh:
+            writer = csv.DictWriter(fh, fieldnames=list(rows[0]))
+            writer.writeheader()
+            writer.writerows(rows)
+        os.replace(tmp, control / "silver_metric_sensitivity.csv")

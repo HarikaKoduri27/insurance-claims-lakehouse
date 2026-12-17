@@ -97,6 +97,16 @@ SELECT
         WHERE lapse_before_period
     ) AS exposure_years_lapse_before_period,
     (
+        SELECT coalesce(sum(annual_premium), 0) FROM ${t_policy_period}
+        WHERE lapse_before_period
+    ) AS premium_lapse_before_period,
+    (
+        SELECT coalesce(sum(claims_cost), 0) FROM ${t_policy_period}
+        WHERE lapse_before_period
+    ) AS claims_cost_lapse_before_period,
+    (SELECT coalesce(sum(annual_premium), 0) FROM ${t_policy_period}) AS premium_total,
+    (SELECT coalesce(sum(claims_cost), 0) FROM ${t_policy_period}) AS claims_cost_total,
+    (
         SELECT count(*) FROM ${t_policy_period}
         WHERE gap_days_from_prior > 0
     ) AS continuity_gaps,
