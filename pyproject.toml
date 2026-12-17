@@ -64,6 +64,7 @@ ignore = [
 "tests/**" = ["S"]
 # Report builder: gate descriptions are human-readable sentences kept on one line.
 "src/claims_lakehouse/reconcile/*.py" = ["E501"]
+"src/claims_lakehouse/ml/report.py" = ["E501"]
 
 [tool.sqlfluff.core]
 dialect = "databricks"
