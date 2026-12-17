@@ -235,3 +235,56 @@ bands, no dates and no ages. Small groups are suppressed and audited before publ
 **Honest boundaries.** Unity Catalog access control, Auto Loader on Databricks and the
 deployed job are marked NOT IMPLEMENTED in the gate table. They need a workspace, and I
 have not configured or tested them.
+
+## Step 9: ML (frequency, severity, expected cost) with local MLflow
+
+**Lead with the caveat.** The most important result of this step is a data finding, not a
+score. In this source a period after a claim-free period almost never has a claim (1.5%),
+while a period after three or more claims usually does (66%). The features built from
+earlier periods are timing-valid, but a model using them is not showing ordinary pricing
+skill, so I don't quote its ranking numbers as a headline. I stopped, reported it, and
+the approved response was: keep the approved features, add an ablation, split every
+metric by first- and later-observed periods, and rewrite the drift entry.
+
+**What "ordinary" looks like here.** Without the prior-period features, the frequency
+model improves Poisson deviance by about 5% over a single portfolio rate (1.556 vs 1.630),
+and both severity models are no better than the average cost per claim. I say that
+plainly instead of dressing it up.
+
+**Leakage, tested end to end.** Two synthetic sources differ only in future outcomes and
+in end-of-data snapshot columns. Both go through landing, Bronze, Silver, the model frame
+and training. Every earlier period's features and targets, the selection and every
+model's predictions must be identical. The allow-list is also enforced in code on every
+matrix, and the model frame SQL never selects a snapshot or exact-date column.
+
+**Honest model selection.** The rule was fixed before any test result: the challenger
+wins only on lower validation deviance (Jan–Jun 2017, inside the training window). The
+full-feature GBM lost on validation but did better on test; the GLM stays selected and
+both are reported. Switching would have used the test set to choose.
+
+**Exposure.** A Poisson rate target with exposure as sample weight is the same estimator
+as a count model with a log-exposure offset; a unit test checks that with no usable
+features the fitted rate is total claims over total exposure. Severity uses only periods
+with claims, weighted by claim count; zero-claim periods count through frequency.
+
+**Drift, measured not guessed.** The 2016→2017 frequency fall (0.809 → 0.441) is about 83%
+a mix effect: the data starts in November 2015, so 2016 is 90% first-observed periods and
+2017 only 33%. The shift-share parts add up exactly. Why later periods claim so much less
+is unknown, and the drift log says so.
+
+**Reconciles with Step 8.** Train + test = 58,940 periods and 57,496.33 exposure-years,
+exactly the mature headline population of the reconciliation evidence; a real-data test
+pins it. The ML tables sit outside the Gold rebuild, so the committed evidence still
+reproduces.
+
+**MLflow, locally.** SQLite tracking and registry, ten child runs (five models × two
+feature sets), artifacts for metrics, calibration, segments, strata and drift, and
+`selected` aliases tested by loading each model and comparing predictions. One gotcha:
+MLflow 3 stores scikit-learn models with skops, which refuses types it is not told to
+trust; I list the exact types, and note that this is safe only for files the job wrote
+itself.
+
+**Review queue, not a decision.** Top expected-cost decile per cohort, with the 2018
+cohort flagged immature. Row-level tables hold no personal attributes; the segment
+summary uses the same suppression rule as Gold. Given the caveat, the queue mostly ranks
+by recent claim history, and I'd say so to anyone using it.
