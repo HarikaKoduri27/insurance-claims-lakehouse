@@ -67,6 +67,9 @@ ignore = [
 dialect = "databricks"
 templater = "placeholder"
 max_line_length = 120
+# AM04: staging views deliberately pass all columns through with * / * EXCEPT.
+# ST06: the derive step keeps output columns in table order, not wildcard-first order.
+exclude_rules = "AM04, ST06"
 
 [tool.sqlfluff.templater.placeholder]
 param_style = "dollar"

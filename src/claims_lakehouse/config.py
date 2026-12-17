@@ -53,6 +53,8 @@ class Settings:
     lakehouse_dir: Path = Path("data/lakehouse")
     checkpoint_dir: Path = Path("data/lakehouse/_checkpoints")
     bronze_schema: str = "bronze"
+    silver_schema: str = "silver"
+    restricted_schema: str = "restricted"
 
     @classmethod
     def from_env(
@@ -85,8 +87,16 @@ class Settings:
 
         lakehouse_dir = Path(get("LAKEHOUSE_DIR", str(data_dir / "lakehouse")))
         identifier = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
-        for key, value in (("UC_CATALOG", get("UC_CATALOG", "claims")),
-                           ("BRONZE_SCHEMA", get("BRONZE_SCHEMA", "bronze"))):  # fmt: skip
+        names = {
+            key: get(key, default)
+            for key, default in (
+                ("UC_CATALOG", "claims"),
+                ("BRONZE_SCHEMA", "bronze"),
+                ("SILVER_SCHEMA", "silver"),
+                ("RESTRICTED_SCHEMA", "restricted"),
+            )
+        }
+        for key, value in names.items():
             if not identifier.match(value):
                 raise ConfigError(f"{key} must be a plain SQL identifier, got {value!r}")
 
@@ -104,4 +114,6 @@ class Settings:
             lakehouse_dir=lakehouse_dir,
             checkpoint_dir=Path(get("CHECKPOINT_DIR", str(lakehouse_dir / "_checkpoints"))),
             bronze_schema=get("BRONZE_SCHEMA", "bronze"),
+            silver_schema=get("SILVER_SCHEMA", "silver"),
+            restricted_schema=get("RESTRICTED_SCHEMA", "restricted"),
         )

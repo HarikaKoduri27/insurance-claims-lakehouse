@@ -47,6 +47,8 @@ def get_spark(settings: Settings):
         )
         .config("spark.sql.session.timeZone", "UTC")
         .config("spark.sql.shuffle.partitions", "4")
+        # Small local tables: rebuild Delta table state with few partitions (default 50).
+        .config("spark.databricks.delta.snapshotPartitions", "2")
         .config("spark.ui.enabled", "false")
         .config("spark.sql.warehouse.dir", str((settings.lakehouse_dir / "_warehouse").resolve()))
     )
@@ -62,11 +64,22 @@ class Target:
 
     @classmethod
     def for_table(cls, settings: Settings, table: BronzeTable) -> Target:
-        fqn = f"{settings.uc_catalog}.{settings.bronze_schema}.{table.name}"
+        return cls.named(settings, settings.bronze_schema, table.name)
+
+    @classmethod
+    def named(cls, settings: Settings, schema: str, name: str) -> Target:
+        fqn = f"{settings.uc_catalog}.{schema}.{name}"
         if settings.run_target == "databricks":
             return cls(fqn, None)
-        path = settings.lakehouse_dir / settings.uc_catalog / settings.bronze_schema / table.name
+        path = settings.lakehouse_dir / settings.uc_catalog / schema / name
         return cls(fqn, str(path.resolve()))
+
+    @property
+    def sql_ref(self) -> str:
+        """Identifier usable in Spark SQL: a UC name, or delta.`<path>` locally."""
+        if self.location is None:
+            return self.fqn
+        return "delta.`" + self.location.replace("\\", "/") + "`"
 
     def exists(self, spark) -> bool:
         if self.location is None:
