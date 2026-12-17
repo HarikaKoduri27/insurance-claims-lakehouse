@@ -192,7 +192,7 @@ sample_check AS (
             WHERE h.mart = 'claim_type_sample'
         ), 0)
             AS suppressed_periods,
-        (SELECT count(*) FROM ${t_claim_type_sample} AS s) AS fact_periods,
+        (SELECT count(*) FROM ${t_claim_type_sample}) AS fact_periods,
         cast(NULL AS DECIMAL(18, 2)) AS published_annual_premium,
         cast(NULL AS DECIMAL(18, 2)) AS suppressed_annual_premium,
         cast(NULL AS DECIMAL(18, 2)) AS fact_annual_premium,
