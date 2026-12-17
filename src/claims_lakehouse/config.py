@@ -55,6 +55,7 @@ class Settings:
     bronze_schema: str = "bronze"
     silver_schema: str = "silver"
     restricted_schema: str = "restricted"
+    gold_schema: str = "gold"
 
     @classmethod
     def from_env(
@@ -94,6 +95,7 @@ class Settings:
                 ("BRONZE_SCHEMA", "bronze"),
                 ("SILVER_SCHEMA", "silver"),
                 ("RESTRICTED_SCHEMA", "restricted"),
+                ("GOLD_SCHEMA", "gold"),
             )
         }
         for key, value in names.items():
@@ -116,4 +118,5 @@ class Settings:
             bronze_schema=get("BRONZE_SCHEMA", "bronze"),
             silver_schema=get("SILVER_SCHEMA", "silver"),
             restricted_schema=get("RESTRICTED_SCHEMA", "restricted"),
+            gold_schema=get("GOLD_SCHEMA", "gold"),
         )
