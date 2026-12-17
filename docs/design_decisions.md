@@ -309,3 +309,70 @@ data source, so CI tests synthetic fixtures only.
 
 **Not done, on purpose.** No unverified Hadoop executables (`winutils`) were downloaded
 onto the host, and Docker Desktop was not factory-reset.
+
+## DD-019 · Silver is SQL-first, re-deriving affected contracts
+
+**Context.** Step 6 asks for SQL transformations, idempotent CDC MERGE, and correct
+lagged features when batches arrive late or out of order.
+
+**Decision.** Each step is a `.sql` file run in order by a thin Python runner
+([silver.md](silver.md#sql-order)). Each run takes only new Bronze batches. All
+periods of the contracts they touch are re-derived together with what Silver already
+holds, then MERGEd on `contract_id, period_start_date`. The newest landed version
+wins (`landed_at`, `batch_id`, line). A row hash makes identical reruns no-ops, and
+`silver.batch_log` is written last.
+
+**Why.** Window functions over a whole contract are the simplest correct way to keep
+`period_seq` and `prior_*` right when an earlier period arrives late. Re-deriving only
+affected contracts keeps runs incremental. Hash-guarded MERGE makes a repeated or
+half-finished run harmless.
+
+**Rejected.** Appending derived rows per batch (lags would be wrong after a late
+batch). Full rebuild each run (correct, but not incremental, and it hides CDC). A
+separate `contract_current` table (the `is_current` filter on the SCD2 dimension gives
+the same rows).
+
+## DD-020 · SCD Type 2 on renewal-varying attributes; gaps reported, not filled
+
+**Decision.** Track `annual_premium`, `policies_in_force` and `lapse_count`, the only
+contract attributes that change between renewals. A version starts at the first period,
+at an attribute change, or after a gap or overlap. `effective_to` is the last covered
+period end (open versions: `9999-12-31`). The surrogate key is
+`xxhash64(contract_id, effective_from)`, deterministic so reruns keep keys stable.
+Affected contracts are rebuilt and the dimension is MERGEd (insert, update, delete
+obsolete).
+
+**Why.** Closing a version at its last period end means a coverage hole remains
+visible as a hole (with `gap_days_before`), instead of being silently bridged. Profiling found no gaps in the real data
+(52,007 consecutive pairs). The rule is tested with a synthetic 59-day gap.
+
+**Consequence.** The premium changes at almost every renewal (unchanged in only 4,710 of
+52,007 consecutive pairs), so the dimension has nearly one version per period. That
+is the honest history, not a modelling choice.
+
+## DD-021 · Exposure, maturity and lapse flags
+
+**Decision.** `observed_end_date` = period start if the contract lapsed at renewal (lapse
+date = period start); otherwise the earliest of period end, a lapse inside the period,
+and the cut-off 2018-12-31. `exposure_years = days / 365.25`. `is_mature = period_end_date
+<= 2018-12-31`, so all 2018 periods are immature (claims still developing when the data
+was extracted in 2019).
+
+**Why.** Exposure is the offset of the frequency model (ml_plan.md). A period cannot
+count beyond the lapse, beyond the observed window, or at all if it was never in force.
+
+## DD-022 · Finding: 404 lapse dates before the period start (open)
+
+**Observed (real data, Silver profiling).** 404 rows (404 contracts) have
+`contract_lapse_date < period_start_date`, by 1–336 days (median 62). All are the
+contract's last period; none has claims; their annual premium totals 130,032.57 euros.
+The approved exposure rule (DD-021) does not foresee this case.
+
+**Decision so far.** No design change. The approved rule is applied (the lapse is not
+inside the period → full exposure), and the rows carry the retained flag
+`lapse_before_period = true`, counted in the reconciliation.
+
+**Open for review.** Treat these periods as not in force (exposure 0, like
+`lapsed_at_renewal`), or keep full exposure. The choice affects claims frequency and the
+claims ratio for those contracts only. Nothing is decided until the owner reviews it.
+

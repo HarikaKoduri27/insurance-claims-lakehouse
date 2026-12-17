@@ -28,8 +28,8 @@ dashboards.
 | `Date_start_contract` | `contract_start_date` | date | Start of the policyholder's contract (DD/MM/YYYY) | ✅ | (via tenure) | DQ: 68 rows after `Date_last_renewal` → quarantined `START_AFTER_RENEWAL` |
 | `Date_last_renewal` | `period_start_date` | date | Date of last renewal | ✅ | ⛔ date | Partition key: `renewal_year`, `renewal_month` |
 | `Date_next_renewal` | `period_end_date` | date | Date of next renewal | ✅ | ⛔ date | Always 365/366 days after start. Drives `is_mature` |
-| `Date_birth` | `birth_date` | date | Insured's date of birth | band | ✅ as `age_at_period_start` | **Personal data.** Exact value only in B/S, masked in Unity Catalog. Gold gets `age_band` |
-| `Date_driving_licence` | `licence_date` | date | Date the driving licence was issued | band | ✅ as `driving_experience_years` | **Personal data.** As above. DQ: 31 rows after `Date_last_renewal` → quarantined `LICENCE_AFTER_RENEWAL` |
+| `Date_birth` | `birth_date` | date | Insured's date of birth | band | ✅ as `age_at_period_start` | **Personal data.** Exact value only in Bronze and `restricted.policyholder_dates` (Unity Catalog mask planned, not configured). Silver `policy_period` has the age only; Gold gets `age_band` |
+| `Date_driving_licence` | `licence_date` | date | Date the driving licence was issued | band | ✅ as `driving_experience_years` | **Personal data.** As above (Silver: experience years only). DQ: 31 rows after `Date_last_renewal` → quarantined `LICENCE_AFTER_RENEWAL` |
 | `Distribution_channel` | `distribution_channel` | string (`agent`/`broker`) | 0 agent, 1 insurance broker | ✅ | ✅ | |
 | `Seniority` | *(Bronze only)* | — | Total years with the insurer | ⛔ | ⛔ **snapshot** | *Observed:* constant across a contract's periods → potential end-of-data snapshot, look-ahead risk. Bronze only (DD-008, approved) |
 | `Policies_in_force` | `policies_in_force` | int | Policies held during the reference period | ✅ | ✅ lagged only | Varies by period. Only the previous period's value is used (`prior_policies_in_force`) |
@@ -63,6 +63,7 @@ dashboards.
 | `is_mature` | `period_end_date <= 2018-12-31` (DD-009) |
 | `lapsed_at_renewal` | `contract_lapse_date = period_start_date` (DD-010) |
 | `lapse_in_period` | `period_start_date < contract_lapse_date < period_end_date` |
+| `lapse_before_period` | `contract_lapse_date < period_start_date`. Retained flag; 404 real rows; exposure kept full under the approved rule, open for review (DD-022) |
 | `observed_end_date` | `least(period_end_date, contract_lapse_date if lapse_in_period, 2018-12-31)`; equals `period_start_date` when `lapsed_at_renewal` |
 | `exposure_years` | `datediff(observed_end_date, period_start_date) / 365.25`, floored at 0 |
 | `period_seq` | 1, 2, 3… order of the period within its contract |
@@ -72,12 +73,18 @@ dashboards.
 | `vehicle_age_years` | `renewal_year − registration_year` |
 | `prior_claims_count`, `prior_claims_cost`, `prior_periods_observed`, `prior_policies_in_force` | Sums or values over **earlier periods of the same contract only** (window ending one row before). 0 or null for the first observed period (see [`ml_plan.md`](ml_plan.md)) |
 | `power_missing` | `power_hp` source value was 0 with missing fuel type (structural) |
+| `gap_days_from_prior` | Days between the previous period's end and this period's start (0 = contiguous; null for the first period) |
+| `parse_error_columns` | Columns whose present value could not be parsed (value set to null, row kept). Empty array on clean rows |
+| `row_hash`, `silver_updated_at` | SHA-256 of the row's values (CDC change detection); time of the last real change |
+
+Silver typing rules (NA/empty → null, strict date and number formats, code maps) and
+the SCD2 dimension columns are in [silver.md](silver.md).
 
 ## Bands (Gold, API view, dashboards)
 
 | Band | Cut points |
 |---|---|
-| `age_band` | 18–24, 25–34, 35–44, 45–54, 55–64, 65–74, 75+ |
+| `age_band` | under_18 (none in the data), 18–24, 25–34, 35–44, 45–54, 55–64, 65–74, 75+ |
 | `experience_band` | 0–2, 3–5, 6–10, 11–20, 21–30, 31+ years |
 | `vehicle_age_band` | 0–2, 3–5, 6–10, 11–15, 16+ years |
 | `power_band` | missing, <75, 75–99, 100–129, 130–169, 170+ hp |
@@ -102,3 +109,5 @@ dashboards.
 | `Cost_claims_year` | `claims_cost_year` | Annual claim cost of the matching period | Matches a main-file period for 5,255 keys; 3 ambiguous |
 | `Cost_claims_by_type` | `claims_cost_by_type` | Cost of this claim type in that year | Sums exactly to `Cost_claims_year` per contract |
 | `Claims_type` | `claim_type` | One of 9 types | Sample covering 33.5% of contracts with claims; 132 exact duplicate rows (removed in Silver, counted in reconciliation) |
+| — | `source_row_count` | Silver: number of identical source rows this row stands for | `sum = ` Bronze sample rows |
+| — | `is_sample` | Always true: the table is a sample, never joined to the policy-period fact | |

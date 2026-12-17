@@ -103,3 +103,52 @@ written but has not yet been run on Databricks, and is not claimed as done.
 **Something that went wrong.** The first CI run failed two tests. Months where every row
 was quarantined produce an empty batch, and after a lost checkpoint the table had no
 rows to prove it was done. The fix records the `batch_id` in the Delta commit itself.
+
+## Step 6: Silver (typing, CDC MERGE, SCD2, exposure, leakage-safe lags)
+
+**SQL-first.** Every transformation is a `.sql` file, linted with SQLFluff. Python only
+runs them in order, fills in table names (Delta paths locally, Unity Catalog names on
+Databricks) and writes the reconciliation. A reviewer can read the business rules
+without reading Python.
+
+**Parsing.** `NA` and empty strings become null in one explicit expression. Dates must
+match `DD/MM/YYYY` exactly. Amounts must have at most two decimals. Unknown codes are not
+guessed. A bad value becomes null and its column name is recorded on the row. A bad key
+sends the row to a parse-error table. Nothing is dropped silently.
+
+**CDC MERGE.** Key: contract + period start. The newest landed version wins, so an old
+file replayed later cannot overwrite a correction. A hash of the row's values guards the
+update: rerunning changes nothing, not even the update timestamp. The batch log is
+written last, so a crash simply means "run again".
+
+**Why re-derive whole contracts.** Lagged features ("claims in earlier periods") depend on
+other rows. If January's period arrives after February's, February's lag must change.
+Silver re-derives every period of each contract touched by the new batches, then
+MERGEs. It stays incremental (only affected contracts) and correct under late data.
+
+**SCD Type 2.** A new version starts when premium, policies in force or lapse count
+change, or after a coverage gap. A version ends at its last covered day, so a gap stays
+a visible hole with its length recorded instead of being bridged. The surrogate key is a
+hash of contract + start date, so reruns keep the same keys. On this data the premium
+changes at almost every renewal, so there is nearly one version per period. That is what
+the data says.
+
+**Exposure and maturity.** Exposure stops at the earliest of: period end, a lapse inside
+the period, or the 2018-12-31 cut-off. It is zero when the contract lapsed exactly at
+renewal. All 2018 periods are immature because their claims were still developing when
+the data was extracted.
+
+**A data finding I did not paper over.** 404 contracts have a lapse date *before* their
+last period started. The approved rule gives them full exposure. I kept the rule, added
+a flag, counted it in the reconciliation and raised it for a decision instead of quietly
+changing the definition.
+
+**Leakage, proven by a test.** Lag windows end one row before the current period. The
+test runs the production SQL on random contracts, then rewrites and adds *future*
+periods. No earlier period's lag feature may move. Snapshot columns
+(`N_claims_history`, `Seniority`, `Payment`, …) never leave Bronze, and the feature
+allow-list lives in code with a reason for every exclusion.
+
+**Privacy.** Exact birth and licence dates live in one restricted table. The main Silver
+table has only whole-year ages, and Gold will get bands only. The Unity Catalog masks are
+planned and not configured, and I say so.

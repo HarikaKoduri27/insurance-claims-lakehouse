@@ -18,7 +18,6 @@ flowchart LR
     Q --> BQ[bronze.policy_period_quarantine]
     LS --> B2[bronze.claim_type_sample_raw]
     B1 --> S1[silver.policy_period]
-    S1 --> S2[silver.contract_current<br/>MERGE upsert]
     S1 --> S3[silver.dim_contract_scd2]
     S1 --> SR[restricted.policyholder_dates<br/>masked]
     B2 --> S4[silver.claim_type_sample]
@@ -72,15 +71,18 @@ Full description: [bronze.md](bronze.md).
 
 Access: data engineers only. Bronze holds exact personal dates.
 
-## Silver (planned)
+## Silver (step 6, implemented)
+
+Details, rules and results: [silver.md](silver.md).
 
 | Table | Grain / key | Logic |
 |---|---|---|
-| `silver.policy_period` | `contract_id, period_start_date` | Typed and renamed per the dictionary. Source columns that are Bronze-only (DD-007, DD-008) are dropped here. Derived: `is_mature`, `lapsed_at_renewal`, `lapse_in_period`, `observed_end_date`, `exposure_years`, `period_seq`, `is_new_business`, ages, `vehicle_age_years`, `power_missing`, lagged `prior_*` features. Loaded incrementally per batch with `MERGE` on the key (reruns are no-ops). Exact `birth_date`/`licence_date` are **not** stored here; only the derived ages. |
-| `restricted.policyholder_dates` | `contract_id` | Exact `birth_date`, `licence_date`. Unity Catalog column masks; readable only by the `pii_reader` group. |
-| `silver.contract_current` | `contract_id` | Latest state of each contract, upserted with `MERGE` as batches arrive (current annual premium, policies in force, lapse status). Demonstrates CDC-style upsert. Deletes and out-of-order updates are tested with synthetic fixtures only. |
-| `silver.dim_contract_scd2` | `contract_id, valid_from` | SCD Type 2 on the attributes that really change across renewals: `annual_premium` (premium after taxes incl. expenses; **not earned premium**), `policies_in_force`, `lapse_count`. Columns `valid_from`, `valid_to`, `is_current`. |
-| `silver.claim_type_sample` | `contract_id, claim_type, claims_cost_year, claims_cost_by_type` | Exact duplicates removed (132, counted in reconciliation). Labelled `is_sample = true`. **Never joined to the policy-period fact.** |
+| `silver.policy_period` | `contract_id, period_start_date` | Typed and renamed per the dictionary. Bronze-only columns (DD-007, DD-008) dropped. Derived: lapse flags, `observed_end_date`, `exposure_years`, `is_mature`, `period_seq`, `is_new_business`, ages and bands, `vehicle_age_years`, `power_missing`, lagged `prior_*` features, `parse_error_columns`. Incremental CDC `MERGE` on the key (DD-019). Exact `birth_date`/`licence_date` are **not** stored here. |
+| `restricted.policyholder_dates` | `contract_id` | Exact `birth_date`, `licence_date`. Unity Catalog column masks for a `pii_reader` group are **planned, not configured**. |
+| `silver.policy_period_parse_errors` | `batch_id, landing_file, landing_line_number` | Rows whose key cannot be parsed, with raw values and reason |
+| `silver.dim_contract_scd2` | `contract_version_key` (`contract_id, effective_from`) | SCD Type 2 on `annual_premium` (after taxes incl. expenses; **not earned premium**), `policies_in_force`, `lapse_count`. `effective_from`, `effective_to`, `is_current`, `change_reason`, `gap_days_before` (DD-020). The current state of a contract is `WHERE is_current`; the separate `contract_current` table from the first design was not built. |
+| `silver.claim_type_sample` | the four source values | Exact duplicates removed (132 on the real data), `source_row_count`, `is_sample = true`. **Never joined to the policy-period fact.** |
+| `silver.batch_log` | `batch_id` | Bronze batches already merged |
 
 ## Gold (planned)
 
