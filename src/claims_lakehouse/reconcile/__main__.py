@@ -59,7 +59,9 @@ def _run(cmd: list[str]) -> int:
     # Fixed argument lists built in this module (the current interpreter running lint tools).
     # UTF-8 so tools that print emoji (sqlfluff) do not fail on a Windows cp1252 console.
     env = {**os.environ, "PYTHONIOENCODING": "utf-8", "PYTHONUTF8": "1"}
-    return subprocess.run(cmd, cwd=E.ROOT, capture_output=True, text=True, env=env).returncode  # noqa: S603
+    return subprocess.run(  # noqa: S603
+        cmd, cwd=E.ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace", env=env
+    ).returncode
 
 
 def junit_totals(path: Path) -> dict:
@@ -82,6 +84,8 @@ def ci_run(run_id: str) -> dict:
             cwd=E.ROOT,
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             check=True,
         ).stdout
     )
@@ -90,6 +94,8 @@ def ci_run(run_id: str) -> dict:
         cwd=E.ROOT,
         capture_output=True,
         text=True,
+        encoding="utf-8",
+        errors="replace",
     ).stdout
     found = re.findall(r"(\d+ passed(?:, \d+ skipped)?(?:, \d+ failed)?)", log)
     return {
@@ -167,7 +173,7 @@ def cmd_attest(args) -> int:
     E.write_evidence(ev)
     E.render_report(ev)
     for g in gates:
-        print(f"{g['id']} {g['status']:16} {g['check']}: {g['actual']}")
+        print(f"{g['gate']} {g['status']:16} {g['check']}: {g['actual']}")
     return 0 if all(g["status"] == "PASS" for g in gates) else 1
 
 
