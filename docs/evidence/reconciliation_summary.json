@@ -1,0 +1,1210 @@
+{
+  "schema_version": 1,
+  "content": "Aggregate-only end-to-end reconciliation evidence: counts, euro totals, exposure totals, statuses and check results. No record-level data, identifiers or personal dates.",
+  "record_origin": "source",
+  "data_cutoff": "2018-12-31",
+  "min_contracts": 10,
+  "source": {
+    "file": "Motor vehicle insurance data.csv",
+    "sha256": "00061a64e355a7f9bbd06f1bcd3f0846b1f849955119a812acf2bc7781ee293a",
+    "sha256_matches_manifest": true,
+    "rows": 105555,
+    "premium": "33344038.88",
+    "claims_cost": "16208741.37",
+    "money_unparsed_rows": 0,
+    "renewal_months": 37
+  },
+  "landing": {
+    "landed_rows": 105457,
+    "quarantined_rows": 98,
+    "quarantine_reason_counts": {
+      "LICENCE_AFTER_RENEWAL": 31,
+      "START_AFTER_RENEWAL": 68
+    },
+    "rejected_rows": 0,
+    "duplicate_rows": 0,
+    "duplicate_keys": 0,
+    "batches_landed": 37,
+    "balanced": true,
+    "landed_premium": "33318874.23",
+    "landed_claims_cost": "16186963.79",
+    "quarantined_premium": "25164.65",
+    "quarantined_claims_cost": "21777.58",
+    "money_unparsed_rows": 0
+  },
+  "bronze": {
+    "rows": 105457,
+    "quarantine_rows": 98,
+    "rescued_rows": 0,
+    "batches": 37,
+    "batches_without_landing": 0,
+    "balanced": true,
+    "premium": "33318874.23",
+    "claims_cost": "16186963.79",
+    "money_unparsed_rows": 0,
+    "quarantine_premium": "25164.65",
+    "quarantine_claims_cost": "21777.58"
+  },
+  "silver": {
+    "rows": 105457,
+    "bronze_rows_processed": 105457,
+    "superseded_versions": 0,
+    "parse_error_rows": 0,
+    "balanced": true,
+    "premium": "33318874.23",
+    "claims_cost": "16186963.79",
+    "exposure_years": 73944.99,
+    "exposure_years_mature": 57496.33,
+    "mature_rows": 69689,
+    "immature_rows": 35768,
+    "immature_rows_not_2018": 0,
+    "zero_exposure_rows": 14835,
+    "lapsed_at_renewal_rows": 14431,
+    "lapse_before_period_rows": 404,
+    "lapse_in_period_rows": 3518,
+    "premium_lapse_before_period": "130032.57",
+    "contracts": 53450
+  },
+  "gold": {
+    "fact_rows": 105457,
+    "fact_keys": 105457,
+    "premium": "33318874.23",
+    "claims_cost": "16186963.79",
+    "claims_count": 41610,
+    "exposure_years": 73944.99,
+    "zero_exposure_rows": 14835,
+    "zero_group_with_exposure": 0,
+    "flag_mismatches_vs_silver": 0,
+    "orphan_keys": 0,
+    "table_rows": {
+      "dim_renewal_month": 37,
+      "dim_contract": 102439,
+      "dim_contract_current": 53450,
+      "dim_vehicle_band": 238,
+      "dim_driver_band": 36,
+      "dim_area": 3,
+      "dim_channel": 3,
+      "dim_risk_type": 5,
+      "mart_portfolio_monthly": 37,
+      "mart_segment": 30,
+      "mart_lapse_retention": 37,
+      "mart_sensitivity": 12,
+      "mart_claim_type_sample": 9,
+      "api_segment_metrics": 67
+    },
+    "crossfoot_checks": 15,
+    "crossfoot_failures": 0,
+    "populations_cross_foot": true,
+    "balanced": true
+  },
+  "populations": [
+    {
+      "scope": "all",
+      "population": "headline_excl_both",
+      "suppressed": false,
+      "periods": 90622,
+      "premium": "28315897.24",
+      "claims_cost": "16166282.56",
+      "claims_count": 41535,
+      "exposure_years": 73944.99,
+      "claims_ratio": 0.570926,
+      "claim_frequency": 0.561701,
+      "ties_to_silver": true
+    },
+    {
+      "scope": "all",
+      "population": "excl_lapsed_at_renewal",
+      "suppressed": false,
+      "periods": 91026,
+      "premium": "28445929.81",
+      "claims_cost": "16166282.56",
+      "claims_count": 41535,
+      "exposure_years": 73944.99,
+      "claims_ratio": 0.568316,
+      "claim_frequency": 0.561701,
+      "ties_to_silver": true
+    },
+    {
+      "scope": "all",
+      "population": "excl_lapse_before_period",
+      "suppressed": false,
+      "periods": 105053,
+      "premium": "33188841.66",
+      "claims_cost": "16186963.79",
+      "claims_count": 41610,
+      "exposure_years": 73944.99,
+      "claims_ratio": 0.487723,
+      "claim_frequency": 0.562716,
+      "ties_to_silver": true
+    },
+    {
+      "scope": "all",
+      "population": "all_periods",
+      "suppressed": false,
+      "periods": 105457,
+      "premium": "33318874.23",
+      "claims_cost": "16186963.79",
+      "claims_count": 41610,
+      "exposure_years": 73944.99,
+      "claims_ratio": 0.48582,
+      "claim_frequency": 0.562716,
+      "ties_to_silver": true
+    },
+    {
+      "scope": "all",
+      "population": "only_lapsed_at_renewal",
+      "suppressed": false,
+      "periods": 14431,
+      "premium": "4872944.42",
+      "claims_cost": "20681.23",
+      "claims_count": 75,
+      "exposure_years": 0.0,
+      "claims_ratio": 0.004244,
+      "claim_frequency": null,
+      "ties_to_silver": true
+    },
+    {
+      "scope": "all",
+      "population": "only_lapse_before_period",
+      "suppressed": false,
+      "periods": 404,
+      "premium": "130032.57",
+      "claims_cost": "0.00",
+      "claims_count": 0,
+      "exposure_years": 0.0,
+      "claims_ratio": 0.0,
+      "claim_frequency": null,
+      "ties_to_silver": true
+    },
+    {
+      "scope": "mature",
+      "population": "headline_excl_both",
+      "suppressed": false,
+      "periods": 58940,
+      "premium": "18554239.43",
+      "claims_cost": "13871078.37",
+      "claims_count": 36433,
+      "exposure_years": 57496.33,
+      "claims_ratio": 0.747596,
+      "claim_frequency": 0.633658,
+      "ties_to_silver": true
+    },
+    {
+      "scope": "mature",
+      "population": "excl_lapsed_at_renewal",
+      "suppressed": false,
+      "periods": 59230,
+      "premium": "18645403.85",
+      "claims_cost": "13871078.37",
+      "claims_count": 36433,
+      "exposure_years": 57496.33,
+      "claims_ratio": 0.743941,
+      "claim_frequency": 0.633658,
+      "ties_to_silver": true
+    },
+    {
+      "scope": "mature",
+      "population": "excl_lapse_before_period",
+      "suppressed": false,
+      "periods": 69399,
+      "premium": "22073963.56",
+      "claims_cost": "13875596.69",
+      "claims_count": 36471,
+      "exposure_years": 57496.33,
+      "claims_ratio": 0.628596,
+      "claim_frequency": 0.634319,
+      "ties_to_silver": true
+    },
+    {
+      "scope": "mature",
+      "population": "all_periods",
+      "suppressed": false,
+      "periods": 69689,
+      "premium": "22165127.98",
+      "claims_cost": "13875596.69",
+      "claims_count": 36471,
+      "exposure_years": 57496.33,
+      "claims_ratio": 0.62601,
+      "claim_frequency": 0.634319,
+      "ties_to_silver": true
+    },
+    {
+      "scope": "mature",
+      "population": "only_lapsed_at_renewal",
+      "suppressed": false,
+      "periods": 10459,
+      "premium": "3519724.13",
+      "claims_cost": "4518.32",
+      "claims_count": 38,
+      "exposure_years": 0.0,
+      "claims_ratio": 0.001284,
+      "claim_frequency": null,
+      "ties_to_silver": true
+    },
+    {
+      "scope": "mature",
+      "population": "only_lapse_before_period",
+      "suppressed": false,
+      "periods": 290,
+      "premium": "91164.42",
+      "claims_cost": "0.00",
+      "claims_count": 0,
+      "exposure_years": 0.0,
+      "claims_ratio": 0.0,
+      "claim_frequency": null,
+      "ties_to_silver": true
+    }
+  ],
+  "stages": [
+    {
+      "stage": "Source file",
+      "rows": 105555,
+      "premium": "33344038.88",
+      "claims_cost": "16208741.37",
+      "exposure_years": null,
+      "explanation": "Verified against the SHA-256 manifest. Exposure does not exist yet (derived in Silver)"
+    },
+    {
+      "stage": "Landing: landed",
+      "rows": 105457,
+      "premium": "33318874.23",
+      "claims_cost": "16186963.79",
+      "exposure_years": null,
+      "explanation": "−98 rows quarantined with reason codes, a row can carry several (LICENCE_AFTER_RENEWAL 31, START_AFTER_RENEWAL 68); 0 unreadable rows rejected. Not lost: kept in the quarantine files"
+    },
+    {
+      "stage": "Landing: quarantined",
+      "rows": 98,
+      "premium": "25164.65",
+      "claims_cost": "21777.58",
+      "exposure_years": null,
+      "explanation": "Landed + quarantined = source, for rows and money"
+    },
+    {
+      "stage": "Bronze: policy_period_raw",
+      "rows": 105457,
+      "premium": "33318874.23",
+      "claims_cost": "16186963.79",
+      "exposure_years": null,
+      "explanation": "Equal to landed (raw strings cast for the totals)"
+    },
+    {
+      "stage": "Bronze: policy_period_quarantine",
+      "rows": 98,
+      "premium": "25164.65",
+      "claims_cost": "21777.58",
+      "exposure_years": null,
+      "explanation": "Equal to the landing quarantine; never enters Silver"
+    },
+    {
+      "stage": "Silver: policy_period",
+      "rows": 105457,
+      "premium": "33318874.23",
+      "claims_cost": "16186963.79",
+      "exposure_years": 73944.99,
+      "explanation": "0 superseded CDC versions, 0 parse errors. Exposure derived here (DD-022: zero for lapsed-at-renewal and lapse-before-period)"
+    },
+    {
+      "stage": "Gold: fact_policy_period",
+      "rows": 105457,
+      "premium": "33318874.23",
+      "claims_cost": "16186963.79",
+      "exposure_years": 73944.99,
+      "explanation": "Equal to Silver: no row dropped or multiplied by the SCD2 join"
+    },
+    {
+      "stage": "Gold: headline metric population",
+      "rows": 90622,
+      "premium": "28315897.24",
+      "claims_cost": "16166282.56",
+      "exposure_years": 73944.99,
+      "explanation": "Metric-population exclusion, not data loss: 14,835 zero-exposure periods (14,431 lapsed at renewal + 404 lapse before period) stay in the fact with their premium and cost (see populations)"
+    }
+  ],
+  "batches": {
+    "count": 37,
+    "in_source": 37,
+    "balanced": 37,
+    "by_month": [
+      {
+        "month": "2015-11",
+        "source_rows": 2091,
+        "landed_rows": 2090,
+        "quarantined_rows": 1,
+        "bronze_rows": 2090,
+        "bronze_quarantine_rows": 1,
+        "silver_rows": 2090,
+        "parse_error_rows": 0,
+        "balanced": true
+      },
+      {
+        "month": "2015-12",
+        "source_rows": 2468,
+        "landed_rows": 2465,
+        "quarantined_rows": 3,
+        "bronze_rows": 2465,
+        "bronze_quarantine_rows": 3,
+        "silver_rows": 2465,
+        "parse_error_rows": 0,
+        "balanced": true
+      },
+      {
+        "month": "2016-01",
+        "source_rows": 2338,
+        "landed_rows": 2336,
+        "quarantined_rows": 2,
+        "bronze_rows": 2336,
+        "bronze_quarantine_rows": 2,
+        "silver_rows": 2336,
+        "parse_error_rows": 0,
+        "balanced": true
+      },
+      {
+        "month": "2016-02",
+        "source_rows": 2394,
+        "landed_rows": 2391,
+        "quarantined_rows": 3,
+        "bronze_rows": 2391,
+        "bronze_quarantine_rows": 3,
+        "silver_rows": 2391,
+        "parse_error_rows": 0,
+        "balanced": true
+      },
+      {
+        "month": "2016-03",
+        "source_rows": 2658,
+        "landed_rows": 2655,
+        "quarantined_rows": 3,
+        "bronze_rows": 2655,
+        "bronze_quarantine_rows": 3,
+        "silver_rows": 2655,
+        "parse_error_rows": 0,
+        "balanced": true
+      },
+      {
+        "month": "2016-04",
+        "source_rows": 2650,
+        "landed_rows": 2647,
+        "quarantined_rows": 3,
+        "bronze_rows": 2647,
+        "bronze_quarantine_rows": 3,
+        "silver_rows": 2647,
+        "parse_error_rows": 0,
+        "balanced": true
+      },
+      {
+        "month": "2016-05",
+        "source_rows": 2660,
+        "landed_rows": 2659,
+        "quarantined_rows": 1,
+        "bronze_rows": 2659,
+        "bronze_quarantine_rows": 1,
+        "silver_rows": 2659,
+        "parse_error_rows": 0,
+        "balanced": true
+      },
+      {
+        "month": "2016-06",
+        "source_rows": 2904,
+        "landed_rows": 2903,
+        "quarantined_rows": 1,
+        "bronze_rows": 2903,
+        "bronze_quarantine_rows": 1,
+        "silver_rows": 2903,
+        "parse_error_rows": 0,
+        "balanced": true
+      },
+      {
+        "month": "2016-07",
+        "source_rows": 3309,
+        "landed_rows": 3307,
+        "quarantined_rows": 2,
+        "bronze_rows": 3307,
+        "bronze_quarantine_rows": 2,
+        "silver_rows": 3307,
+        "parse_error_rows": 0,
+        "balanced": true
+      },
+      {
+        "month": "2016-08",
+        "source_rows": 2375,
+        "landed_rows": 2373,
+        "quarantined_rows": 2,
+        "bronze_rows": 2373,
+        "bronze_quarantine_rows": 2,
+        "silver_rows": 2373,
+        "parse_error_rows": 0,
+        "balanced": true
+      },
+      {
+        "month": "2016-09",
+        "source_rows": 2627,
+        "landed_rows": 2627,
+        "quarantined_rows": 0,
+        "bronze_rows": 2627,
+        "bronze_quarantine_rows": 0,
+        "silver_rows": 2627,
+        "parse_error_rows": 0,
+        "balanced": true
+      },
+      {
+        "month": "2016-10",
+        "source_rows": 2769,
+        "landed_rows": 2767,
+        "quarantined_rows": 2,
+        "bronze_rows": 2767,
+        "bronze_quarantine_rows": 2,
+        "silver_rows": 2767,
+        "parse_error_rows": 0,
+        "balanced": true
+      },
+      {
+        "month": "2016-11",
+        "source_rows": 2373,
+        "landed_rows": 2371,
+        "quarantined_rows": 2,
+        "bronze_rows": 2371,
+        "bronze_quarantine_rows": 2,
+        "silver_rows": 2371,
+        "parse_error_rows": 0,
+        "balanced": true
+      },
+      {
+        "month": "2016-12",
+        "source_rows": 2371,
+        "landed_rows": 2371,
+        "quarantined_rows": 0,
+        "bronze_rows": 2371,
+        "bronze_quarantine_rows": 0,
+        "silver_rows": 2371,
+        "parse_error_rows": 0,
+        "balanced": true
+      },
+      {
+        "month": "2017-01",
+        "source_rows": 2313,
+        "landed_rows": 2310,
+        "quarantined_rows": 3,
+        "bronze_rows": 2310,
+        "bronze_quarantine_rows": 3,
+        "silver_rows": 2310,
+        "parse_error_rows": 0,
+        "balanced": true
+      },
+      {
+        "month": "2017-02",
+        "source_rows": 2438,
+        "landed_rows": 2436,
+        "quarantined_rows": 2,
+        "bronze_rows": 2436,
+        "bronze_quarantine_rows": 2,
+        "silver_rows": 2436,
+        "parse_error_rows": 0,
+        "balanced": true
+      },
+      {
+        "month": "2017-03",
+        "source_rows": 2760,
+        "landed_rows": 2760,
+        "quarantined_rows": 0,
+        "bronze_rows": 2760,
+        "bronze_quarantine_rows": 0,
+        "silver_rows": 2760,
+        "parse_error_rows": 0,
+        "balanced": true
+      },
+      {
+        "month": "2017-04",
+        "source_rows": 2584,
+        "landed_rows": 2583,
+        "quarantined_rows": 1,
+        "bronze_rows": 2583,
+        "bronze_quarantine_rows": 1,
+        "silver_rows": 2583,
+        "parse_error_rows": 0,
+        "balanced": true
+      },
+      {
+        "month": "2017-05",
+        "source_rows": 2836,
+        "landed_rows": 2835,
+        "quarantined_rows": 1,
+        "bronze_rows": 2835,
+        "bronze_quarantine_rows": 1,
+        "silver_rows": 2835,
+        "parse_error_rows": 0,
+        "balanced": true
+      },
+      {
+        "month": "2017-06",
+        "source_rows": 3096,
+        "landed_rows": 3091,
+        "quarantined_rows": 5,
+        "bronze_rows": 3091,
+        "bronze_quarantine_rows": 5,
+        "silver_rows": 3091,
+        "parse_error_rows": 0,
+        "balanced": true
+      },
+      {
+        "month": "2017-07",
+        "source_rows": 3462,
+        "landed_rows": 3457,
+        "quarantined_rows": 5,
+        "bronze_rows": 3457,
+        "bronze_quarantine_rows": 5,
+        "silver_rows": 3457,
+        "parse_error_rows": 0,
+        "balanced": true
+      },
+      {
+        "month": "2017-08",
+        "source_rows": 2646,
+        "landed_rows": 2643,
+        "quarantined_rows": 3,
+        "bronze_rows": 2643,
+        "bronze_quarantine_rows": 3,
+        "silver_rows": 2643,
+        "parse_error_rows": 0,
+        "balanced": true
+      },
+      {
+        "month": "2017-09",
+        "source_rows": 2819,
+        "landed_rows": 2815,
+        "quarantined_rows": 4,
+        "bronze_rows": 2815,
+        "bronze_quarantine_rows": 4,
+        "silver_rows": 2815,
+        "parse_error_rows": 0,
+        "balanced": true
+      },
+      {
+        "month": "2017-10",
+        "source_rows": 3117,
+        "landed_rows": 3117,
+        "quarantined_rows": 0,
+        "bronze_rows": 3117,
+        "bronze_quarantine_rows": 0,
+        "silver_rows": 3117,
+        "parse_error_rows": 0,
+        "balanced": true
+      },
+      {
+        "month": "2017-11",
+        "source_rows": 2800,
+        "landed_rows": 2798,
+        "quarantined_rows": 2,
+        "bronze_rows": 2798,
+        "bronze_quarantine_rows": 2,
+        "silver_rows": 2798,
+        "parse_error_rows": 0,
+        "balanced": true
+      },
+      {
+        "month": "2017-12",
+        "source_rows": 2882,
+        "landed_rows": 2882,
+        "quarantined_rows": 0,
+        "bronze_rows": 2882,
+        "bronze_quarantine_rows": 0,
+        "silver_rows": 2882,
+        "parse_error_rows": 0,
+        "balanced": true
+      },
+      {
+        "month": "2018-01",
+        "source_rows": 2697,
+        "landed_rows": 2673,
+        "quarantined_rows": 24,
+        "bronze_rows": 2673,
+        "bronze_quarantine_rows": 24,
+        "silver_rows": 2673,
+        "parse_error_rows": 0,
+        "balanced": true
+      },
+      {
+        "month": "2018-02",
+        "source_rows": 2825,
+        "landed_rows": 2821,
+        "quarantined_rows": 4,
+        "bronze_rows": 2821,
+        "bronze_quarantine_rows": 4,
+        "silver_rows": 2821,
+        "parse_error_rows": 0,
+        "balanced": true
+      },
+      {
+        "month": "2018-03",
+        "source_rows": 3170,
+        "landed_rows": 3165,
+        "quarantined_rows": 5,
+        "bronze_rows": 3165,
+        "bronze_quarantine_rows": 5,
+        "silver_rows": 3165,
+        "parse_error_rows": 0,
+        "balanced": true
+      },
+      {
+        "month": "2018-04",
+        "source_rows": 3003,
+        "landed_rows": 2999,
+        "quarantined_rows": 4,
+        "bronze_rows": 2999,
+        "bronze_quarantine_rows": 4,
+        "silver_rows": 2999,
+        "parse_error_rows": 0,
+        "balanced": true
+      },
+      {
+        "month": "2018-05",
+        "source_rows": 3264,
+        "landed_rows": 3262,
+        "quarantined_rows": 2,
+        "bronze_rows": 3262,
+        "bronze_quarantine_rows": 2,
+        "silver_rows": 3262,
+        "parse_error_rows": 0,
+        "balanced": true
+      },
+      {
+        "month": "2018-06",
+        "source_rows": 3637,
+        "landed_rows": 3636,
+        "quarantined_rows": 1,
+        "bronze_rows": 3636,
+        "bronze_quarantine_rows": 1,
+        "silver_rows": 3636,
+        "parse_error_rows": 0,
+        "balanced": true
+      },
+      {
+        "month": "2018-07",
+        "source_rows": 3947,
+        "landed_rows": 3944,
+        "quarantined_rows": 3,
+        "bronze_rows": 3944,
+        "bronze_quarantine_rows": 3,
+        "silver_rows": 3944,
+        "parse_error_rows": 0,
+        "balanced": true
+      },
+      {
+        "month": "2018-08",
+        "source_rows": 3078,
+        "landed_rows": 3076,
+        "quarantined_rows": 2,
+        "bronze_rows": 3076,
+        "bronze_quarantine_rows": 2,
+        "silver_rows": 3076,
+        "parse_error_rows": 0,
+        "balanced": true
+      },
+      {
+        "month": "2018-09",
+        "source_rows": 3217,
+        "landed_rows": 3215,
+        "quarantined_rows": 2,
+        "bronze_rows": 3215,
+        "bronze_quarantine_rows": 2,
+        "silver_rows": 3215,
+        "parse_error_rows": 0,
+        "balanced": true
+      },
+      {
+        "month": "2018-10",
+        "source_rows": 3556,
+        "landed_rows": 3556,
+        "quarantined_rows": 0,
+        "bronze_rows": 3556,
+        "bronze_quarantine_rows": 0,
+        "silver_rows": 3556,
+        "parse_error_rows": 0,
+        "balanced": true
+      },
+      {
+        "month": "2018-11",
+        "source_rows": 3421,
+        "landed_rows": 3421,
+        "quarantined_rows": 0,
+        "bronze_rows": 3421,
+        "bronze_quarantine_rows": 0,
+        "silver_rows": 3421,
+        "parse_error_rows": 0,
+        "balanced": true
+      }
+    ]
+  },
+  "idempotency": {
+    "landing": {
+      "rerun_batch_status": {
+        "already_landed": 37
+      },
+      "files_hashed": 106,
+      "files_unchanged": true,
+      "ledger_unchanged": true,
+      "summary_unchanged": true
+    },
+    "bronze": {
+      "rerun_files_processed": {},
+      "delta_versions_before": {
+        "policy_period_raw": 36,
+        "policy_period_quarantine": 29,
+        "claim_type_sample_raw": 0
+      },
+      "delta_versions_after": {
+        "policy_period_raw": 36,
+        "policy_period_quarantine": 29,
+        "claim_type_sample_raw": 0
+      },
+      "delta_unchanged": true,
+      "checkpoint_entries": {
+        "policy_period_raw": 37,
+        "policy_period_quarantine": 30,
+        "claim_type_sample_raw": 1
+      },
+      "stream_checkpoint_commits": {
+        "policy_period_raw": 1,
+        "policy_period_quarantine": 1,
+        "claim_type_sample_raw": 1
+      },
+      "summary_unchanged": true
+    },
+    "silver": {
+      "rerun_batches_processed": 0,
+      "rerun_rows_changed": 0,
+      "rerun_commits": 1,
+      "summary_unchanged": true
+    },
+    "gold": {
+      "rerun_rows_changed": 0,
+      "rerun_commits": 14,
+      "tables": 14,
+      "summary_unchanged": true
+    },
+    "layers": [
+      {
+        "layer": "Landing",
+        "first_run": "37 batches landed",
+        "rerun": "already landed: 37; 106 files byte-identical: yes; ledger unchanged: yes",
+        "evidence": "batch_id = month + source SHA-256; existing batches verified, not rewritten"
+      },
+      {
+        "layer": "Bronze",
+        "first_run": "68 landing files ingested (policy-period, quarantine, sample)",
+        "rerun": "files processed: 0; Delta versions unchanged: yes",
+        "evidence": "availableNow stream checkpoint + per-file checkpoint state + Delta txnAppId"
+      },
+      {
+        "layer": "Silver",
+        "first_run": "37 batches merged",
+        "rerun": "batches processed: 0; rows inserted/updated/deleted: 0",
+        "evidence": "batch_log + hash-guarded CDC MERGE; Delta history operation metrics"
+      },
+      {
+        "layer": "Gold",
+        "first_run": "14 tables built",
+        "rerun": "rows inserted/updated/deleted: 0 across 14 tables",
+        "evidence": "hash-guarded MERGE; Delta history operation metrics"
+      }
+    ]
+  },
+  "scd2": {
+    "versions": 102439,
+    "contracts": 53450,
+    "current_versions": 53450,
+    "overlapping_version_pairs": 0,
+    "contracts_without_exactly_one_current": 0,
+    "empty_or_inverted_ranges": 0,
+    "continuity_gaps": 0,
+    "fact_rows_checked": 105457,
+    "fact_rows_without_exactly_one_version": 0,
+    "fact_rows_with_wrong_version": 0
+  },
+  "leakage": {
+    "rows_checked": 105457,
+    "prior_feature_mismatches": 0,
+    "first_period_nonzero_prior": 0,
+    "feature_target_overlap": 0,
+    "feature_excluded_overlap": 0,
+    "bronze_only_columns_in_silver": 0,
+    "model_trained": false
+  },
+  "privacy": {
+    "silver_exact_date_columns": 0,
+    "restricted_date_rows": 53450,
+    "silver_contracts": 53450,
+    "gold_tables_checked": 14,
+    "gold_exact_date_or_age_columns": 0
+  },
+  "suppression": {
+    "min_contracts": 10,
+    "cells": 223,
+    "suppressed_below_min": 3,
+    "suppressed_complementary": 3,
+    "min_published_contracts": 18,
+    "audit_ok": true,
+    "recoverable_cells": 0,
+    "recoverable_small_unions": 0,
+    "suppressed_by_mart": [
+      {
+        "mart": "mart_claim_type_sample",
+        "population": "claim types / sample rows",
+        "suppressed_periods": 38,
+        "published_periods": 7196,
+        "totals_tie": true
+      },
+      {
+        "mart": "mart_lapse_retention",
+        "population": "lapse split / at risk",
+        "suppressed_periods": 6316,
+        "published_periods": 84306,
+        "totals_tie": true
+      },
+      {
+        "mart": "mart_portfolio_monthly",
+        "population": "renewal_month / headline",
+        "suppressed_periods": 0,
+        "published_periods": 90622,
+        "totals_tie": true
+      },
+      {
+        "mart": "mart_portfolio_monthly",
+        "population": "renewal_month / zero_exposure",
+        "suppressed_periods": 0,
+        "published_periods": 14835,
+        "totals_tie": true
+      },
+      {
+        "mart": "mart_segment",
+        "population": "age_band / headline",
+        "suppressed_periods": 0,
+        "published_periods": 90622,
+        "totals_tie": true
+      },
+      {
+        "mart": "mart_segment",
+        "population": "age_band / zero_exposure",
+        "suppressed_periods": 0,
+        "published_periods": 14835,
+        "totals_tie": true
+      },
+      {
+        "mart": "mart_segment",
+        "population": "area / headline",
+        "suppressed_periods": 0,
+        "published_periods": 90622,
+        "totals_tie": true
+      },
+      {
+        "mart": "mart_segment",
+        "population": "area / zero_exposure",
+        "suppressed_periods": 0,
+        "published_periods": 14835,
+        "totals_tie": true
+      },
+      {
+        "mart": "mart_segment",
+        "population": "channel / headline",
+        "suppressed_periods": 0,
+        "published_periods": 90622,
+        "totals_tie": true
+      },
+      {
+        "mart": "mart_segment",
+        "population": "channel / zero_exposure",
+        "suppressed_periods": 0,
+        "published_periods": 14835,
+        "totals_tie": true
+      },
+      {
+        "mart": "mart_segment",
+        "population": "risk_type / headline",
+        "suppressed_periods": 0,
+        "published_periods": 90622,
+        "totals_tie": true
+      },
+      {
+        "mart": "mart_segment",
+        "population": "risk_type / zero_exposure",
+        "suppressed_periods": 0,
+        "published_periods": 14835,
+        "totals_tie": true
+      },
+      {
+        "mart": "mart_sensitivity",
+        "population": "components / all",
+        "suppressed_periods": 0,
+        "published_periods": 105457,
+        "totals_tie": true
+      },
+      {
+        "mart": "mart_sensitivity",
+        "population": "components / mature",
+        "suppressed_periods": 0,
+        "published_periods": 69689,
+        "totals_tie": true
+      }
+    ]
+  },
+  "claim_type_sample": {
+    "source_rows": 7366,
+    "landing_rows": 7366,
+    "landing_duplicate_rows": 132,
+    "bronze_rows": 7366,
+    "silver_rows": 7234,
+    "silver_duplicates_removed": 132,
+    "gold_published_rows": 7196,
+    "gold_suppressed_rows": 38,
+    "fact_columns_from_sample": 0,
+    "fact_claims_cost_equals_silver_policy_cost": true,
+    "stages": [
+      {
+        "stage": "Source file",
+        "rows": 7366,
+        "cost_by_type": "4300951.67",
+        "explanation": "Separate partial extract published with the dataset"
+      },
+      {
+        "stage": "Landing",
+        "rows": 7366,
+        "cost_by_type": "4300951.67",
+        "explanation": "Byte-identical; 132 exact duplicate rows kept and counted"
+      },
+      {
+        "stage": "Bronze: claim_type_sample_raw",
+        "rows": 7366,
+        "cost_by_type": "4300951.67",
+        "explanation": "Equal to landing"
+      },
+      {
+        "stage": "Silver: claim_type_sample",
+        "rows": 7234,
+        "cost_by_type": "4285101.36",
+        "explanation": "−132 exact duplicates removed (DD-013); source_row_count keeps the multiplicity"
+      },
+      {
+        "stage": "Gold: mart_claim_type_sample",
+        "rows": 7234,
+        "cost_by_type": "4285101.36",
+        "explanation": "7,196 rows published + 38 in suppressed claim types; labelled SAMPLE ONLY, no key to the fact"
+      }
+    ]
+  },
+  "gates": [
+    {
+      "gate": "G01",
+      "check": "Source → landing",
+      "expected": "source = landed + quarantined + rejected (rows and €)",
+      "actual": "105,555 = 105,457 + 98 + 0; € ties: yes; SHA-256 = manifest: yes",
+      "status": "PASS",
+      "evidence": "landing/_control/reconciliation_summary.json"
+    },
+    {
+      "gate": "G02",
+      "check": "Landing → Bronze",
+      "expected": "Bronze = landed; Bronze quarantine = landing quarantine; € equal",
+      "actual": "105,457 = 105,457; 98 = 98; € ties: yes",
+      "status": "PASS",
+      "evidence": "lakehouse/_control/bronze_reconciliation.json"
+    },
+    {
+      "gate": "G03",
+      "check": "Bronze → Silver",
+      "expected": "Silver = Bronze − superseded − parse errors; € equal when both are 0",
+      "actual": "105,457 = 105,457 − 0 − 0; € ties: yes",
+      "status": "PASS",
+      "evidence": "lakehouse/_control/silver_reconciliation.json"
+    },
+    {
+      "gate": "G04",
+      "check": "Silver → Gold fact",
+      "expected": "rows, keys, premium, claim cost, exposure equal; no orphan keys",
+      "actual": "105,457 rows; € and exposure equal: yes; orphan keys 0",
+      "status": "PASS",
+      "evidence": "lakehouse/_control/gold_reconciliation.json"
+    },
+    {
+      "gate": "G05",
+      "check": "Premium and claim-cost cross-foot",
+      "expected": "source € = Gold fact € + quarantined €; headline + zero-exposure groups = all periods; every mart ties",
+      "actual": "chain ties: yes; populations tie: yes; mart cross-foot 15/15",
+      "status": "PASS",
+      "evidence": "docs/evidence/reconciliation_summary.json (stages, populations)"
+    },
+    {
+      "gate": "G06",
+      "check": "Exposure cross-foot",
+      "expected": "Silver = Gold fact = headline population; zero-exposure groups carry 0",
+      "actual": "73,944.99 = 73,944.99 = 73,944.99; zero-exposure rows with exposure: 0",
+      "status": "PASS",
+      "evidence": "lakehouse/_control/silver_reconciliation.json, gold_reconciliation.json"
+    },
+    {
+      "gate": "G07",
+      "check": "Batch balance (every renewal month)",
+      "expected": "37/37 balanced at every layer",
+      "actual": "37/37",
+      "status": "PASS",
+      "evidence": "landing reconciliation.csv, bronze/silver by-batch CSVs"
+    },
+    {
+      "gate": "G08",
+      "check": "Idempotency: landing",
+      "expected": "rerun lands nothing; files and ledger unchanged",
+      "actual": "already landed: 37; files unchanged: yes",
+      "status": "PASS",
+      "evidence": "rerun in the evidence build"
+    },
+    {
+      "gate": "G09",
+      "check": "Idempotency: Bronze",
+      "expected": "rerun ingests nothing; Delta versions unchanged",
+      "actual": "files ingested: 0; versions unchanged: yes",
+      "status": "PASS",
+      "evidence": "rerun in the evidence build"
+    },
+    {
+      "gate": "G10",
+      "check": "Idempotency: Silver",
+      "expected": "rerun merges no batch; 0 rows inserted/updated/deleted",
+      "actual": "batches 0; rows changed 0",
+      "status": "PASS",
+      "evidence": "Delta history operation metrics"
+    },
+    {
+      "gate": "G11",
+      "check": "Idempotency: Gold",
+      "expected": "0 rows inserted/updated/deleted in every table",
+      "actual": "rows changed 0 across 14 tables",
+      "status": "PASS",
+      "evidence": "Delta history operation metrics"
+    },
+    {
+      "gate": "G12",
+      "check": "SCD2 integrity",
+      "expected": "no overlaps; one current version per contract; one version per fact row",
+      "actual": "overlaps 0; current 53,450 = contracts 53,450; fact rows without exactly one version 0",
+      "status": "PASS",
+      "evidence": "sql/reconcile/90_e2e_checks.sql"
+    },
+    {
+      "gate": "G13",
+      "check": "Future-claim leakage controls",
+      "expected": "prior_* use only earlier periods; allow-list excludes targets and snapshots",
+      "actual": "mismatches 0 of 105,457; overlaps 0: yes",
+      "status": "PASS",
+      "evidence": "sql/reconcile/90_e2e_checks.sql; silver/features.py"
+    },
+    {
+      "gate": "G14",
+      "check": "Privacy: restricted dates, bands downstream",
+      "expected": "exact dates only in restricted; no dates or ages in Gold",
+      "actual": "Silver date columns 0; Gold date/age columns 0 in 14 tables",
+      "status": "PASS",
+      "evidence": "Delta table schemas"
+    },
+    {
+      "gate": "G15",
+      "check": "Small-group suppression",
+      "expected": "no published cell under 10 contracts; none recoverable",
+      "actual": "smallest published 18; suppressed 3 + 3 complementary; recoverable 0: yes",
+      "status": "PASS",
+      "evidence": "gold/disclosure.py audit; gold_reconciliation.json"
+    },
+    {
+      "gate": "G16",
+      "check": "Claim-type sample separation",
+      "expected": "own lineage; duplicates removed only in Silver; never in the fact",
+      "actual": "7,366 → 7,234 (−132); fact columns from sample 0",
+      "status": "PASS",
+      "evidence": "claim_type_sample stages"
+    },
+    {
+      "gate": "G17",
+      "check": "Zero-exposure and immature treatment (DD-022)",
+      "expected": "zero exposure = lapsed at renewal + lapse before period; immature = 2018 only",
+      "actual": "14,835 = 14,431 + 404; immature outside 2018: 0",
+      "status": "PASS",
+      "evidence": "silver/gold reconciliation"
+    },
+    {
+      "gate": "G18",
+      "check": "Unity Catalog grants, column masks, row filters and tags",
+      "expected": "Configured and tested in a Databricks workspace",
+      "actual": "Not configured: tables use UC-style names only",
+      "status": "NOT IMPLEMENTED",
+      "evidence": "docs/data_privacy_review.md"
+    },
+    {
+      "gate": "G19",
+      "check": "Auto Loader ingestion on Databricks",
+      "expected": "Bronze ingestion run with cloudFiles in a workspace",
+      "actual": "Entry point written (bronze/autoloader.py), never run on Databricks",
+      "status": "NOT IMPLEMENTED",
+      "evidence": "docs/bronze.md"
+    },
+    {
+      "gate": "G20",
+      "check": "Databricks deployment and job orchestration",
+      "expected": "Asset Bundle deployed; Lakeflow Job with retries and alerts",
+      "actual": "Not built; the pipeline runs locally and in Docker only",
+      "status": "NOT IMPLEMENTED",
+      "evidence": "README.md status table"
+    }
+  ],
+  "test_runs": {
+    "lint_exit_codes": {
+      "ruff_check": 0,
+      "ruff_format": 0,
+      "sqlfluff": 0
+    },
+    "ci": {
+      "conclusion": "success",
+      "url": "https://github.com/HarikaKoduri27/insurance-claims-lakehouse/actions/runs/49983105623",
+      "commit": "10e2e74",
+      "summary": "174 passed, 34 skipped"
+    },
+    "junit_Docker full suite incl. real data": {
+      "tests": 208,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "passed": 208
+    },
+    "gates": [
+      {
+        "gate": "T01",
+        "check": "CI: GitHub Actions (lint + synthetic suite, Spark required)",
+        "expected": "success",
+        "actual": "success: 174 passed, 34 skipped (commit 10e2e74)",
+        "status": "PASS",
+        "evidence": "https://github.com/HarikaKoduri27/insurance-claims-lakehouse/actions/runs/49983105623"
+      },
+      {
+        "gate": "T02",
+        "check": "Tests: Docker full suite incl. real data",
+        "expected": "0 failed, 0 errors",
+        "actual": "208 passed, 0 skipped, 0 failed, 0 errors",
+        "status": "PASS",
+        "evidence": "pytest --junitxml (Docker full suite incl. real data)"
+      },
+      {
+        "gate": "T03",
+        "check": "Ruff lint + format",
+        "expected": "exit 0 / exit 0",
+        "actual": "exit 0 / exit 0",
+        "status": "PASS",
+        "evidence": "ruff check . ; ruff format --check ."
+      },
+      {
+        "gate": "T04",
+        "check": "SQLFluff lint (databricks dialect)",
+        "expected": "exit 0",
+        "actual": "exit 0",
+        "status": "PASS",
+        "evidence": "sqlfluff lint sql/"
+      }
+    ]
+  }
+}
