@@ -95,7 +95,7 @@ def run(settings: Settings, spark=None, min_contracts: int = MIN_CONTRACTS) -> d
     sql = sql_dir() / "gold"
 
     run_file(spark, sql / "00_create_tables.sql", params)
-    before = {key: _latest_version(spark, tables[key]) for key in GOLD_TABLES}
+    before = {key: latest_version(spark, tables[key]) for key in GOLD_TABLES}
 
     run_file(spark, sql / "01_dimensions.sql", params)
     guard = run_file(spark, sql / "02_fact_policy_period.sql", params).collect()[0].asDict()
@@ -117,7 +117,7 @@ def run(settings: Settings, spark=None, min_contracts: int = MIN_CONTRACTS) -> d
     report["fact_guard"] = guard
     report["disclosure_audit"] = audit
     report["writes_this_run"] = {
-        GOLD_TABLES[key]: _writes_since(spark, tables[key], before[key]) for key in GOLD_TABLES
+        GOLD_TABLES[key]: writes_since(spark, tables[key], before[key]) for key in GOLD_TABLES
     }
     report["summary"]["balanced"] = report["summary"]["balanced"] and audit["ok"]
     write_reports(settings.lakehouse_dir / "_control", report)
@@ -223,12 +223,12 @@ def _sensitivity_ties(spark, params: dict, tables: dict[str, Target]) -> list[di
     return out
 
 
-def _latest_version(spark, target: Target) -> int:
+def latest_version(spark, target: Target) -> int:
     rows = spark.sql(f"DESCRIBE HISTORY {target.sql_ref} LIMIT 1").collect()
     return int(rows[0]["version"]) if rows else -1
 
 
-def _writes_since(spark, target: Target, version: int) -> dict:
+def writes_since(spark, target: Target, version: int) -> dict:
     """Rows inserted, updated and deleted by this run's commits (Delta history)."""
     history = (
         spark.sql(f"DESCRIBE HISTORY {target.sql_ref}").where(f"version > {version}").collect()
