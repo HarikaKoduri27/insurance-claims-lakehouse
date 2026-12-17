@@ -45,6 +45,9 @@ def get_spark(settings: Settings):
         .config(
             "spark.sql.catalog.spark_catalog", "org.apache.spark.sql.delta.catalog.DeltaCatalog"
         )
+        # The full test suite runs every layer many times in one JVM; 1g (Spark's default)
+        # ran out of heap late in the real-data run. Applies only when the JVM starts.
+        .config("spark.driver.memory", os.environ.get("SPARK_DRIVER_MEMORY", "2g"))
         .config("spark.sql.session.timeZone", "UTC")
         .config("spark.sql.shuffle.partitions", "4")
         # Small local tables: rebuild Delta table state with few partitions (default 50).
