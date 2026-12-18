@@ -1,0 +1,80 @@
+# Databricks Asset Bundle (now also called Declarative Automation Bundle) for this project.
+#
+# STATUS: PREPARED, NOT YET RUN. Nothing has been validated against, deployed to or run in a
+# Databricks workspace. Deployment awaits workspace access and the owner's explicit approval.
+# Runbook: docs/databricks_deployment.md
+#
+# Local development does NOT use this file: it uses .env / environment variables
+# (src/claims_lakehouse/config.py) and the Docker image. This file holds Databricks
+# settings only, so neither side can pick up the other's paths.
+#
+# The workspace host is not stored here: the CLI takes it from your own login profile
+# (databricks auth login ... --profile <name>; then pass -p <name>). No credentials or
+# tokens belong in this repository.
+
+bundle:
+  name: insurance_claims_lakehouse
+
+include:
+  - resources/*.yml
+
+# Build the project wheel locally at deploy time; the job installs it in a serverless
+# environment. Only the Python package goes into the wheel; the SQL files are synced.
+artifacts:
+  claims_lakehouse_wheel:
+    type: whl
+    path: .
+    build: python -m pip wheel --no-deps --wheel-dir dist .
+
+# Files uploaded to the workspace with the bundle. Raw data, landed files, local tables,
+# MLflow stores and tests are never uploaded: data reaches the workspace only by the
+# manual Volume upload described in the runbook.
+sync:
+  include:
+    - sql/**
+  exclude:
+    - data/**
+    - tests/**
+    - mlruns/**
+    - docs/**
+    - .venv/**
+    - scripts/**
+
+variables:
+  catalog:
+    description: >-
+      Unity Catalog catalog for every schema and Volume. Free Edition always has the
+      'workspace' catalog; set this to 'claims' only if you created that catalog.
+    default: workspace
+  landing_schema:
+    description: Schema that holds the two Volumes (landed files, pipeline state).
+    default: landing
+  landing_volume:
+    description: Volume holding the uploaded landed files (local data/landing/ contents).
+    default: raw_files
+  state_volume:
+    description: Volume holding Auto Loader checkpoints, Bronze state and stage reports.
+    default: pipeline_state
+  bronze_schema:
+    default: bronze
+  silver_schema:
+    default: silver
+  restricted_schema:
+    description: Exact birth and licence dates (restricted.policyholder_dates). Do not grant.
+    default: restricted
+  gold_schema:
+    default: gold
+  environment_version:
+    description: >-
+      Serverless environment version. 5 is the latest listed in the serverless release
+      notes (Python 3.12, Databricks Connect 18). Confirm in the workspace before deploying.
+    default: "5"
+
+targets:
+  # Free Edition: serverless only, one workspace, development mode (resources are
+  # prefixed "[dev <your short name>]", schedules paused, deployed under your user).
+  free:
+    default: true
+    mode: development
+    workspace:
+      root_path: /Workspace/Users/${workspace.current_user.userName}/.bundle/${bundle.name}/${bundle.target}

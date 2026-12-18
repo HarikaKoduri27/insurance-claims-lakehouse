@@ -1,17 +1,15 @@
 """Databricks Bronze entry point: Auto Loader (``cloudFiles``) into Unity Catalog tables.
 
-STATUS: written, NOT yet run on Databricks (a later step). Everything below the stream
+STATUS: prepared, NOT yet run on Databricks (step 11 prepared the job; see
+docs/databricks_deployment.md). Everything below the stream
 source is shared with the local runner and tested there: ``ingest.handle_microbatch``
 (schema gate, exact-string parsing, audit columns, idempotent Delta append, checkpoint).
 Only the ``cloudFiles`` source and the Unity Catalog table names are Databricks-specific.
 
-Usage in a Databricks job task (the Bronze schema and the landing Volume must exist):
-
-    from claims_lakehouse.bronze.autoloader import main
-    main(spark)
-
-Environment (job parameters): RUN_TARGET=databricks, UC_CATALOG, BRONZE_SCHEMA,
-LANDING_DIR=/Volumes/<catalog>/landing/<volume>, CHECKPOINT_DIR=/Volumes/.../_checkpoints.
+Called by the Lakeflow Job task ``claims-lakehouse-task bronze``
+(``claims_lakehouse.databricks.tasks``), which builds the settings from job parameters:
+LANDING_DIR=/Volumes/<catalog>/landing/raw_files and
+CHECKPOINT_DIR=/Volumes/<catalog>/landing/pipeline_state/checkpoints.
 """
 
 from __future__ import annotations

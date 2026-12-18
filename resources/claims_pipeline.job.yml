@@ -1,0 +1,162 @@
+# Lakeflow Job: landed files -> Bronze -> Silver -> Gold -> cross-layer verification.
+#
+# STATUS: PREPARED, NOT YET RUN on Databricks.
+#
+# Order and dependencies are strict (one task at a time, well inside Free Edition's limit of
+# 5 concurrent job tasks). Every task runs the same stage code that is tested locally and in
+# CI, through the console script claims-lakehouse-task (src/claims_lakehouse/databricks/tasks.py).
+# A stage whose reconciliation is not balanced raises, so later stages never run on bad input.
+#
+# ML (step 9) is NOT a task here: the ML code logs to a local SQLite MLflow store and a
+# local registry, and has not been adapted to Databricks MLflow or the Unity Catalog model
+# registry. See docs/databricks_deployment.md, "ML on Databricks".
+
+resources:
+  jobs:
+    claims_pipeline:
+      name: claims-lakehouse-pipeline
+      description: >-
+        Replayed historical policy periods (not a live stream) from a Unity Catalog Volume
+        through Bronze (Auto Loader, availableNow), Silver and Gold, with per-stage
+        reconciliation and a final cross-layer check. Prepared; not yet run.
+      # Bronze checkpoints and Delta transaction ids make reruns safe, but two runs at once
+      # would race on the same checkpoint files.
+      max_concurrent_runs: 1
+      timeout_seconds: 14400
+      # No schedule or trigger: runs only when started manually.
+      email_notifications:
+        on_failure:
+          - ${workspace.current_user.userName}
+      tags:
+        project: insurance-claims-lakehouse
+        status: prepared-not-run
+
+      parameters:
+        - name: catalog
+          default: ${var.catalog}
+        - name: landing_dir
+          default: /Volumes/${var.catalog}/${var.landing_schema}/${var.landing_volume}
+        - name: state_dir
+          default: /Volumes/${var.catalog}/${var.landing_schema}/${var.state_volume}
+        - name: sql_dir
+          default: ${workspace.file_path}/sql
+        - name: bronze_schema
+          default: ${var.bronze_schema}
+        - name: silver_schema
+          default: ${var.silver_schema}
+        - name: restricted_schema
+          default: ${var.restricted_schema}
+        - name: gold_schema
+          default: ${var.gold_schema}
+
+      environments:
+        - environment_key: claims_env
+          spec:
+            environment_version: ${var.environment_version}
+            dependencies:
+              - ../dist/*.whl
+
+      tasks:
+        - task_key: preflight
+          environment_key: claims_env
+          max_retries: 0
+          timeout_seconds: 900
+          python_wheel_task:
+            package_name: claims_lakehouse
+            entry_point: claims-lakehouse-task
+            parameters:
+              - preflight
+              - --catalog={{job.parameters.catalog}}
+              - --landing-dir={{job.parameters.landing_dir}}
+              - --state-dir={{job.parameters.state_dir}}
+              - --sql-dir={{job.parameters.sql_dir}}
+              - --bronze-schema={{job.parameters.bronze_schema}}
+              - --silver-schema={{job.parameters.silver_schema}}
+              - --restricted-schema={{job.parameters.restricted_schema}}
+              - --gold-schema={{job.parameters.gold_schema}}
+
+        - task_key: bronze
+          depends_on:
+            - task_key: preflight
+          environment_key: claims_env
+          # A retry is safe: streaming checkpoint, Bronze state and Delta txnAppId (docs/bronze.md).
+          max_retries: 1
+          min_retry_interval_millis: 60000
+          timeout_seconds: 5400
+          python_wheel_task:
+            package_name: claims_lakehouse
+            entry_point: claims-lakehouse-task
+            parameters:
+              - bronze
+              - --catalog={{job.parameters.catalog}}
+              - --landing-dir={{job.parameters.landing_dir}}
+              - --state-dir={{job.parameters.state_dir}}
+              - --sql-dir={{job.parameters.sql_dir}}
+              - --bronze-schema={{job.parameters.bronze_schema}}
+              - --silver-schema={{job.parameters.silver_schema}}
+              - --restricted-schema={{job.parameters.restricted_schema}}
+              - --gold-schema={{job.parameters.gold_schema}}
+
+        - task_key: silver
+          depends_on:
+            - task_key: bronze
+          environment_key: claims_env
+          # Safe to retry: batch log + MERGE (a processed batch is not reprocessed).
+          max_retries: 1
+          min_retry_interval_millis: 60000
+          timeout_seconds: 3600
+          python_wheel_task:
+            package_name: claims_lakehouse
+            entry_point: claims-lakehouse-task
+            parameters:
+              - silver
+              - --catalog={{job.parameters.catalog}}
+              - --landing-dir={{job.parameters.landing_dir}}
+              - --state-dir={{job.parameters.state_dir}}
+              - --sql-dir={{job.parameters.sql_dir}}
+              - --bronze-schema={{job.parameters.bronze_schema}}
+              - --silver-schema={{job.parameters.silver_schema}}
+              - --restricted-schema={{job.parameters.restricted_schema}}
+              - --gold-schema={{job.parameters.gold_schema}}
+
+        - task_key: gold
+          depends_on:
+            - task_key: silver
+          environment_key: claims_env
+          # Safe to retry: hash-guarded MERGEs; marts are written only after the audit passes.
+          max_retries: 1
+          min_retry_interval_millis: 60000
+          timeout_seconds: 3600
+          python_wheel_task:
+            package_name: claims_lakehouse
+            entry_point: claims-lakehouse-task
+            parameters:
+              - gold
+              - --catalog={{job.parameters.catalog}}
+              - --landing-dir={{job.parameters.landing_dir}}
+              - --state-dir={{job.parameters.state_dir}}
+              - --sql-dir={{job.parameters.sql_dir}}
+              - --bronze-schema={{job.parameters.bronze_schema}}
+              - --silver-schema={{job.parameters.silver_schema}}
+              - --restricted-schema={{job.parameters.restricted_schema}}
+              - --gold-schema={{job.parameters.gold_schema}}
+
+        - task_key: verify
+          depends_on:
+            - task_key: gold
+          environment_key: claims_env
+          max_retries: 0
+          timeout_seconds: 900
+          python_wheel_task:
+            package_name: claims_lakehouse
+            entry_point: claims-lakehouse-task
+            parameters:
+              - verify
+              - --catalog={{job.parameters.catalog}}
+              - --landing-dir={{job.parameters.landing_dir}}
+              - --state-dir={{job.parameters.state_dir}}
+              - --sql-dir={{job.parameters.sql_dir}}
+              - --bronze-schema={{job.parameters.bronze_schema}}
+              - --silver-schema={{job.parameters.silver_schema}}
+              - --restricted-schema={{job.parameters.restricted_schema}}
+              - --gold-schema={{job.parameters.gold_schema}}

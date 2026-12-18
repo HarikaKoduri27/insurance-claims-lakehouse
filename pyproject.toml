@@ -19,6 +19,10 @@ dependencies = [
     "openpyxl>=3.1,<4",
 ]
 
+# Databricks Lakeflow Job tasks (python_wheel_task entry_point). Prepared, not yet run there.
+[project.scripts]
+claims-lakehouse-task = "claims_lakehouse.databricks.tasks:main"
+
 [project.optional-dependencies]
 spark = [
     "pyspark==4.3.0",        # local + CI only; delta-spark 4.5.0 supports pyspark 4.1–4.3
@@ -36,6 +40,7 @@ dev = [
     "ruff>=0.6",
     "sqlfluff>=3,<5",
     "moto[s3]>=5,<6",
+    "pyyaml>=6,<7",          # bundle/job YAML checks (tests/test_databricks_bundle.py)
 ]
 
 [tool.hatch.build.targets.wheel]
