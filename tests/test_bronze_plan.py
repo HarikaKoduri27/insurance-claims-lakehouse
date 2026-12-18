@@ -1,5 +1,7 @@
 """Engine-free Bronze logic (no Spark needed), on SYNTHETIC fixtures."""
 
+import pickle
+
 import pytest
 
 from bronze_helpers import fixture_line, land_fixture, settings_for, write_landed_batch
@@ -50,6 +52,19 @@ def test_batch_without_metadata_is_not_picked_up(tmp_path):
     part = meta_file.parent / meta["landed_file"]
     with pytest.raises(plan.IntegrityError, match="incomplete"):
         task_for_file(POLICY_PERIOD_RAW, tmp_path / "landing", part)
+
+
+def test_quarantine_task_works_with_a_pickled_table(tmp_path):
+    """Databricks serverless runs foreachBatch in a separate process that receives a
+    pickled copy of the BronzeTable, so table checks must compare by value (DD-032)."""
+    land_fixture(tmp_path)
+    landing = tmp_path / "landing"
+    copy = pickle.loads(pickle.dumps(POLICY_PERIOD_QUARANTINE))
+    assert copy is not POLICY_PERIOD_QUARANTINE and copy == POLICY_PERIOD_QUARANTINE
+    for want in (t for t in plan.discover_tasks(landing) if t.table == POLICY_PERIOD_QUARANTINE):
+        got = task_for_file(copy, landing, want.file)
+        assert (got.batch_id, got.expected_rows, got.expected_sha256) == (
+            want.batch_id, want.expected_rows, want.expected_sha256)  # fmt: skip
 
 
 def test_tampered_landed_file_is_refused(tmp_path):

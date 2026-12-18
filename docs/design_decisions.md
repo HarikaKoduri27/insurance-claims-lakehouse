@@ -553,3 +553,27 @@ that were never validated. A proposal is in
 [the deployment guide](databricks_deployment.md#ml-on-databricks-not-included-yet). It needs
 approval, and its results would have to be compared with the local evaluation before being
 reported.
+
+## DD-032 · Bronze table checks compare by value; each deployed wheel gets a unique version
+
+**Context.** The first Databricks runs (2026-12-18) failed in `bronze`, in the quarantine
+stream only, with `no _batch.json`. The error showed the worker looking for
+`quarantine/policy_period/.../_batch.json`, the path used for ordinary tables. On serverless,
+`foreachBatch` runs in a separate Python process that receives a pickled copy of the
+`BronzeTable` object, so `table is POLICY_PERIOD_QUARANTINE` was always false there. Locally
+the function runs in the same process, which is why no local test caught it.
+
+**Decision.**
+
+- Table checks in `bronze/ingest.py` and `bronze/plan.py` use `==` (`BronzeTable` is a frozen
+  dataclass, so equality is by value) instead of `is`. A test runs `task_for_file` with a
+  pickled copy of the quarantine table; it fails with `is` and passes with `==`.
+- The bundle's wheel artifact sets `dynamic_version: true`, so every deploy uploads a wheel
+  with a unique version (`0.1.0+<timestamp>`) and serverless never reuses a cached install of
+  an older build at the same path.
+
+**Trade-offs.** None for the pipeline: the logic, checks and results are unchanged. Runs 2 to 4
+tested a wrong first diagnosis (a file-access sandbox); those workarounds were removed,
+not kept. The Bronze task's `files_ingested` count is filled inside
+the `foreachBatch` process and reads 0 on Databricks (risk R1); Bronze idempotency there is
+shown by row counts and Delta history instead.

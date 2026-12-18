@@ -260,7 +260,7 @@ def reconcile(
     sample = bronze_counts.get(CLAIM_TYPE_SAMPLE_RAW.name, {})
 
     batches = []
-    for t in (t for t in tasks if t.table is POLICY_PERIOD_RAW):
+    for t in (t for t in tasks if t.table == POLICY_PERIOD_RAW):
         b_rows = raw.get(t.batch_id, {}).get("rows", 0)
         q_rows = quar.get(t.batch_id, {}).get("rows", 0)
         batches.append(
@@ -277,7 +277,7 @@ def reconcile(
                 and q_rows == t.meta["quarantined_rows"],
             }
         )
-    sample_tasks = [t for t in tasks if t.table is CLAIM_TYPE_SAMPLE_RAW]
+    sample_tasks = [t for t in tasks if t.table == CLAIM_TYPE_SAMPLE_RAW]
 
     landed = sum(b["landed_rows"] for b in batches)
     bronze = sum(b["bronze_rows"] for b in batches)
@@ -287,7 +287,7 @@ def reconcile(
         source_rows = landing_summary["source_rows"]
         rejected = landing_summary["rejected_rows"]
     else:
-        source_rows = sum(t.meta["source_rows"] for t in tasks if t.table is POLICY_PERIOD_RAW)
+        source_rows = sum(t.meta["source_rows"] for t in tasks if t.table == POLICY_PERIOD_RAW)
         rejected = 0
     orphan_ids = sorted(set(raw) - {b["batch_id"] for b in batches})
     summary = {

@@ -25,6 +25,9 @@ artifacts:
     type: whl
     path: .
     build: python -m pip wheel --no-deps --wheel-dir dist .
+    # Stamp each deployed wheel with a unique version so serverless never reuses a cached
+    # install of an older build at the same path (found on the first workspace run).
+    dynamic_version: true
 
 # Files uploaded to the workspace with the bundle. Raw data, landed files, local tables,
 # MLflow stores and tests are never uploaded: data reaches the workspace only by the
@@ -37,7 +40,6 @@ sync:
     - tests/**
     - mlruns/**
     - docs/**
-    - .venv/**
     - scripts/**
 
 variables:

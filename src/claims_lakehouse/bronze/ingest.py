@@ -62,7 +62,7 @@ def path_from_uri(uri: str) -> Path:
 
 def task_for_file(table: BronzeTable, landing_root: Path, file_path: Path) -> IngestTask:
     """Build the IngestTask for one landed data file from its batch metadata."""
-    if table is POLICY_PERIOD_QUARANTINE:
+    if table == POLICY_PERIOD_QUARANTINE:
         year_dir, month_dir = file_path.parent.parent.name, file_path.parent.name
         meta_path = landing_root / "policy_period" / year_dir / month_dir / "_batch.json"
     else:
@@ -70,7 +70,7 @@ def task_for_file(table: BronzeTable, landing_root: Path, file_path: Path) -> In
     if not meta_path.is_file():
         raise plan.IntegrityError(f"{file_path}: no _batch.json (landing batch incomplete)")
     meta = json.loads(meta_path.read_text(encoding="utf-8"))
-    if table is POLICY_PERIOD_QUARANTINE:
+    if table == POLICY_PERIOD_QUARANTINE:
         sha, rows = meta["quarantine_sha256"], meta["quarantined_rows"]
     else:
         sha, rows = meta["landed_sha256"], meta["landed_rows"]
