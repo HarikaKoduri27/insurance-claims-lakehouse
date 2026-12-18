@@ -314,5 +314,11 @@ Loader trigger. The design fitted without changes; only the catalog default move
 login, so validation is offline only: YAML structure, wiring, names shared by the bundle, SQL
 and code, and a wheel build. I listed eight concrete serverless risks (for example, Bronze's
 `foreachBatch` captures the outer Spark session, which Spark Connect may not allow) instead of
-guessing, and left ML out of the job because its MLflow logging is local-only. Deployment
-status is "not yet run" until a real run is recorded.
+guessing, and left ML out of the job because its MLflow logging is local-only.
+
+**What the first real run taught me.** Bronze failed on Databricks only, in the quarantine
+stream: serverless runs `foreachBatch` in a separate process that gets a pickled copy of the
+table object, so an `is` identity check was always false there. My first guess (a file-access
+sandbox) was wrong; I removed those workarounds once a clearer error message showed the real
+path being used, fixed it with `==`, and added a test with a pickled copy that fails on the
+old code. Then the run matched the local Docker numbers exactly, and a rerun wrote nothing.

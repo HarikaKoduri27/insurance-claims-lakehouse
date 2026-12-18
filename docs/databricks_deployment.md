@@ -1,14 +1,15 @@
 # Databricks deployment (Free Edition)
 
-> **Deployment status: NOT YET RUN — awaiting workspace access and the owner's explicit approval.**
->
-> Everything on this page is **prepared**, not proven. No bundle has been validated against a
-> workspace, deployed or run; no Auto Loader stream, Unity Catalog object or Volume has been
-> created; no data has been uploaded. All results in this repository come from local runs
-> (CI on synthetic data, Docker on the real data: [test validation](test_validation.md)).
+> **Deployment status: RUN on Databricks Free Edition on 2026-12-18.** The bundle validated
+> and deployed; the job's load run and an idempotent rerun both succeeded; all 10 `verify`
+> checks passed and every count and money total matches the validated local Docker run
+> ([evidence](#first-workspace-run-2026-12-18)). Not done on Databricks: ML (not in the job,
+> [why](#ml-on-databricks-not-included-yet)), Unity Catalog governance (masks, tags, grants)
+> and dashboards.
 
 ## Contents
 
+0. [First workspace run (2026-12-18)](#first-workspace-run-2026-12-18)
 1. [What is prepared](#what-is-prepared)
 2. [Local versus Databricks](#local-versus-databricks)
 3. [Free Edition compatibility](#free-edition-compatibility)
@@ -21,6 +22,88 @@
 10. [Troubleshooting](#troubleshooting)
 11. [What was validated locally, and what was not](#what-was-validated-locally-and-what-was-not)
 12. [Sources](#sources)
+
+## First workspace run (2026-12-18)
+
+Run by the project's assistant from the owner's machine, after the owner signed in with
+`databricks auth login` and authorized deployment. The workspace URL and user are not
+recorded here.
+
+**Setup.** Databricks CLI v1.32.0. Catalog `workspace` (Free Edition's built-in catalog,
+confirmed in the workspace). One SQL warehouse, "Serverless Starter Warehouse", 2X-Small.
+Jobs on serverless compute, environment version 5.
+
+| Step | Result |
+|---|---|
+| `databricks bundle validate -t free` | OK. One warning, an exclude pattern (`.venv/**`) that matched nothing; removed |
+| `00_setup_objects.sql` | 5 schemas (`landing`, `bronze`, `silver`, `restricted`, `gold`) and 2 managed Volumes created; no grants to anyone else |
+| Upload | `databricks fs cp -r data/landing ...`: all 109 files (15 MB) in `/Volumes/workspace/landing/raw_files/`, layout as expected |
+| `databricks bundle deploy -t free` | Job `[dev …] claims-lakehouse-pipeline` created; wheel and `sql/` uploaded |
+
+**Job runs.**
+
+| Run | Result | What happened |
+|---|---|---|
+| 1 (`50592088787955`) | Failed in `bronze` | `policy_period_raw` loaded (37 batches); the quarantine stream raised `no _batch.json`. Cause: the `is` identity check below |
+| 2 to 4 | Failed in `bronze` | Same error. These runs tested a wrong first diagnosis (a file-access sandbox); run 4's clearer error message showed the real cause. The workarounds were removed |
+| 5 (`423460480567312`) | **Succeeded**, 9.0 min | All five tasks; `verify` 10/10. preflight 0.5, bronze 4.6, silver 1.1, gold 2.6, verify 0.2 min |
+| 6 (`862867516314398`) | **Succeeded**, 3.9 min | Idempotent rerun: nothing written (below) |
+
+**Fixes made during the run** ([DD-032](design_decisions.md#dd-032--bronze-table-checks-compare-by-value-each-deployed-wheel-gets-a-unique-version)):
+
+1. Serverless runs `foreachBatch` in a separate Python process, which receives a pickled copy
+   of the `BronzeTable` object, so `table is POLICY_PERIOD_QUARANTINE` was false there and the
+   quarantine stream looked for its metadata in the wrong folder. The checks now use `==`
+   (value equality of a frozen dataclass); a new test with a pickled copy fails on the old code.
+2. The wheel kept the same version and path on every deploy, so serverless could reuse a
+   cached install. `dynamic_version: true` now gives each deploy a unique wheel version.
+
+No pipeline logic, SQL or check changed.
+
+**`verify` (run 5), all `ok`:**
+
+| Check | Result |
+|---|---|
+| Bronze balanced | source 105,555 = 105,457 Bronze + 98 quarantine + 0 rejected; 37/37 batches |
+| Silver balanced | 105,457 processed = 105,457 Silver + 0 superseded + 0 parse errors |
+| Gold balanced | fact grain, crossfoot, sensitivity, audit |
+| Gold disclosure audit | no suppressed group recoverable |
+| Bronze rows = Silver input | 105,457 vs 105,457 |
+| Silver rows = Gold fact rows | 105,457 / 105,457 / 105,457 |
+| Premium Silver = Gold | 33,318,874.23 / 33,318,874.23 |
+| Claims cost Silver = Gold | 16,186,963.79 / 16,186,963.79 |
+| Zero-exposure rows Silver = Gold (DD-022) | 14,835 vs 14,835 |
+| Quarantine landed = Bronze | 98 vs 98 |
+
+**`90_verify_counts.sql` on the SQL warehouse** (expected = validated local Docker run):
+
+| Table or total | Expected | Databricks |
+|---|---|---|
+| `bronze.policy_period_raw` | 105,457 | 105,457 |
+| `bronze.policy_period_quarantine` | 98 | 98 |
+| `silver.policy_period` | 105,457 | 105,457 |
+| `silver.dim_contract_scd2` | 102,439 | 102,439 |
+| `restricted.policyholder_dates` | 53,450 | 53,450 |
+| `gold.fact_policy_period` | 105,457 | 105,457 |
+| `gold.mart_portfolio_monthly` | 37 | 37 |
+| Fact premium / claims cost / claims / zero-exposure rows | 33,318,874.23 / 16,186,963.79 / 41,610 / 14,835 | same |
+| `record_origin` in Bronze | `source` only | `source`: 105,457 |
+| Fact exposure-years | 73,944.99 ([Gold](gold.md)) | 73,944.99 |
+| `bronze.claim_type_sample_raw` | 7,366 | 7,366 |
+
+Silver's mature exposure is 57,496.33 years, the step 8 headline population.
+
+**Idempotency (run 6).** `silver`: 0 batches processed. `gold`: 0 rows inserted, updated or
+deleted in all 14 tables. `bronze`: no Delta commit to any Bronze table during the run
+(`DESCRIBE HISTORY`), row counts unchanged. The Bronze table counts also show no duplicates
+after the five earlier attempts, four of them failed part-way.
+
+**Known limitation.** The Bronze task's `this_run.files_ingested` reads 0 on Databricks even
+when files are ingested, because it is filled inside the `foreachBatch` process (risk R1).
+Use the table counts and Delta history instead.
+
+**Not covered by these runs.** ML, the step 8 two-rebuild reconciliation (local only), Unity
+Catalog governance and dashboards.
 
 ## What is prepared
 
@@ -41,7 +124,7 @@ pass locally.
 
 The two sides share code but no settings, so neither can pick up the other's paths.
 
-| | Local (implemented and tested) | Databricks (prepared, not yet run) |
+| | Local (implemented and tested) | Databricks (run on Free Edition, 2026-12-18) |
 |---|---|---|
 | Settings | `.env` / environment variables, read by `Settings.from_env()` | Job parameters only, passed as task arguments; `.env` is never read (`tasks.settings_from_args`, tested) |
 | Run target | `RUN_TARGET=local` | `RUN_TARGET=databricks` (set by the task) |
@@ -83,10 +166,9 @@ Free Edition may change; recheck the limitations page before deploying.
 init scripts, compute policies, custom storage locations, the account console, R and Scala.
 None of them was part of the design. No part of the architecture had to change.
 
-**Unknown until tried (documentation does not say):** creating catalogs other than `workspace`,
-and whether Unity Catalog model registration works from serverless job compute. The
-documented alternative for the first is the `workspace` catalog (the default here). The
-second only matters for ML, which is not in the job.
+**Unknown until tried (documentation does not say):** creating catalogs other than `workspace`
+(not tried; the run used `workspace`, which exists), and whether Unity Catalog model
+registration works from serverless job compute (only matters for ML, which is not in the job).
 
 ## Layout on Databricks: Volumes, tables, job
 
@@ -253,19 +335,20 @@ reporting anything. The caveat, ablation, split and selection rules would not ch
 
 ## Open risks to check on the first run
 
-These follow from documented serverless behaviour, or from behaviour the documentation does
-not describe. They are why the first run must be treated as a test, not a result.
+These followed from documented serverless behaviour, or from behaviour the documentation does
+not describe. The last column records what the [first workspace run](#first-workspace-run-2026-12-18)
+showed.
 
-| # | Risk | Why | What to look for / proposed fix (not applied) |
+| # | Risk | Why | Outcome on 2026-12-18 |
 |---|---|---|---|
-| R1 | `foreachBatch` closure state | On serverless (Spark Connect) the `foreachBatch` function is serialized; the docs require referenced objects to be serializable. Bronze's function captures the outer `spark` session and appends to a Python list (`log`) | If Bronze fails at `start()`, or the run log is empty while rows arrive: use `batch_df.sparkSession` inside the function and rebuild the log from the Bronze state files. Shared code, so this needs approval |
-| R2 | File I/O inside `foreachBatch` | Bronze reads `_batch.json` from the landing Volume and writes `state.json` to the state Volume from inside the function. The docs do not say whether that works there | A permission or "file not found" error in the `bronze` task |
-| R3 | `df.cache()` | Needs the serverless caching preview (default on for most workspaces) | An error naming `cache`/`persist`: enable the preview, or drop the cache on Databricks (two recounts instead) |
-| R4 | `delta.tables.DeltaTable` | Bronze uses `DeltaTable.forName(...).history()` to read commit metadata. Its availability through Spark Connect on serverless is not confirmed | `ModuleNotFoundError: delta` or an unsupported-operation error |
-| R5 | Wheel lookup | `package_name: claims_lakehouse` is the wheel's file name; the distribution is `claims-lakehouse`. The docs do not say how names are normalized | "entry point not found": change `package_name` to `claims-lakehouse` |
-| R6 | Wheel path in a serverless environment | `dependencies: ../dist/*.whl` follows the bundle examples for pipelines; the docs show workspace and Volume paths for jobs | `bundle validate` or deploy error about the path: point it at the uploaded artifact path the CLI reports |
-| R7 | SQL dialect | `sql/silver` and `sql/gold` were tested on Delta Lake OSS, not on Databricks SQL with ANSI mode on (the serverless default) | A parse or cast error in `silver` or `gold` |
-| R8 | Environment version | Version 5 is the newest listed in the release notes; check it is offered in your workspace | Deploy error naming `environment_version`: set `--var environment_version=4` |
+| R1 | `foreachBatch` closure state | On serverless (Spark Connect) the `foreachBatch` function is serialized and runs in a separate process. Bronze's function captures the outer `spark` session and appends to a Python list (`log`) | **Partly hit.** The outer session works. The `log` list stays empty on the driver, so `files_ingested` reads 0. The same separate process caused the real failure: a pickled table object broke an `is` check (fixed, DD-032) |
+| R2 | File I/O inside `foreachBatch` | Bronze reads `_batch.json` and writes `state.json` from inside the function | **Works**: reads from the landing Volume and writes to the state Volume |
+| R3 | `df.cache()` | Needs the serverless caching preview | **Works** |
+| R4 | `delta.tables.DeltaTable` | Bronze reads commit metadata with `DeltaTable.forName(...).history()` | **Works** |
+| R5 | Wheel lookup | `package_name: claims_lakehouse` vs distribution `claims-lakehouse` | **Works** as written |
+| R6 | Wheel path in a serverless environment | `dependencies: ../dist/*.whl` | **Works**: deploy rewrites it to the uploaded artifact path. Added `dynamic_version: true` so a redeploy is never served a cached older wheel |
+| R7 | SQL dialect | `sql/silver` and `sql/gold` were tested on Delta Lake OSS, not Databricks SQL in ANSI mode | **Works**: no SQL change; results equal the local run |
+| R8 | Environment version | Version 5 | **Works** |
 
 ## Runbook: what you do by hand
 
@@ -403,8 +486,9 @@ Watch the run graph: `preflight → bronze → silver → gold → verify`. Each
 4. **Idempotency:** run the job a second time. Each task prints a `this_run` block: `bronze`
    must show `"files_ingested": 0`, `silver` `"batches_processed": 0`, and `gold` 0 rows
    inserted, updated or deleted for every table. The counts in step 2 must not change.
-   (If risk R1 applies, the Bronze file count may read 0 on the first run too; then rely on
-   the table counts.)
+   On Databricks the Bronze file count always reads 0 (risk R1), so for Bronze check
+   instead that `DESCRIBE HISTORY workspace.bronze.<table>` shows no commit during the rerun
+   and the counts are unchanged.
 5. Record the run URL, date and results in `docs/test_validation.md` before describing the
    deployment as run anywhere in the README.
 
@@ -432,6 +516,8 @@ hand if you want them gone.
 | `silver`/`gold`: SQL parse or cast error | Risk R7 | Report the statement and error; do not edit SQL in the workspace |
 | `verify` fails | A layer disagrees with another | Do not rerun blindly: read the failing check and the stage reports |
 | Compute shut down mid-run | Free Edition daily quota | Wait for the reset and rerun; idempotency makes the rerun safe |
+| A fix does not show up after redeploy | Serverless reused a cached wheel with the same version | Keep `dynamic_version: true` on the artifact; the deploy log shows `claims_lakehouse-0.1.0+<timestamp>` |
+| `bronze`: quarantine stream says `no _batch.json` although the file is there | Code that compares table objects with `is` (fails on the pickled copy `foreachBatch` receives) | Fixed in DD-032; compare `BronzeTable`s with `==` |
 
 ## What was validated locally, and what was not
 
@@ -451,12 +537,12 @@ hand if you want them gone.
 - `preflight`, `verify` and the "unbalanced stage fails" rule, with fake Spark catalog objects.
 - The reports from the validated local real-data run pass all 10 `verify` checks.
 
-**Not validated:**
+**Validated in the workspace** (2026-12-18, [evidence](#first-workspace-run-2026-12-18)):
+`bundle validate`, deployment, Auto Loader on the Volume, Unity Catalog tables, serverless
+behaviour (risks R1 to R8), the Silver and Gold SQL, run times, and idempotency of a rerun.
 
-- `databricks bundle validate`: the Databricks CLI is not installed on the development machine,
-  and validation needs a workspace login, which is out of scope until you authorize it.
-- Anything that needs a workspace: deployment, Auto Loader, Unity Catalog tables and Volumes,
-  serverless behaviour (risks R1 to R8), the SQL on Databricks, run times.
+**Still not validated on Databricks:** ML, Unity Catalog governance, dashboards, and the step 8
+two-rebuild reconciliation.
 
 ## Sources
 

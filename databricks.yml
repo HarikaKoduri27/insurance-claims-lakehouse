@@ -1,7 +1,8 @@
 # Databricks Asset Bundle (now also called Declarative Automation Bundle) for this project.
 #
-# STATUS: PREPARED, NOT YET RUN. Nothing has been validated against, deployed to or run in a
-# Databricks workspace. Deployment awaits workspace access and the owner's explicit approval.
+# STATUS: validated, deployed and run on a Databricks Free Edition workspace on 2026-12-18
+# (job runs succeeded, verify 10/10, idempotent rerun). Evidence: docs/databricks_deployment.md,
+# "First workspace run".
 # Runbook: docs/databricks_deployment.md
 #
 # Local development does NOT use this file: it uses .env / environment variables

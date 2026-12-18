@@ -8,9 +8,9 @@ table names and writes the reconciliation report
 ([`silver/run.py`](../src/claims_lakehouse/silver/run.py)).
 
 Status: **implemented and tested locally** (Delta Lake OSS, synthetic fixtures in CI,
-real data in Docker). Not deployed to Databricks. Unity Catalog masks and grants for
-the restricted table are **not configured**. On Databricks the same SQL runs against
-Unity Catalog names, but that has not been run or tested.
+real data in Docker), and **run on Databricks Free Edition** on 2026-12-18 against Unity
+Catalog names with the same results ([evidence](databricks_deployment.md#first-workspace-run-2026-12-18)).
+Unity Catalog masks and grants for the restricted table are **not configured**.
 
 ## Architecture
 

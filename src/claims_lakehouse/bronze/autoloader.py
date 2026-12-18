@@ -1,7 +1,7 @@
 """Databricks Bronze entry point: Auto Loader (``cloudFiles``) into Unity Catalog tables.
 
-STATUS: prepared, NOT yet run on Databricks (step 11 prepared the job; see
-docs/databricks_deployment.md). Everything below the stream
+STATUS: run on Databricks Free Edition on 2026-12-18 (see
+docs/databricks_deployment.md, "First workspace run"). Everything below the stream
 source is shared with the local runner and tested there: ``ingest.handle_microbatch``
 (schema gate, exact-string parsing, audit columns, idempotent Delta append, checkpoint).
 Only the ``cloudFiles`` source and the Unity Catalog table names are Databricks-specific.

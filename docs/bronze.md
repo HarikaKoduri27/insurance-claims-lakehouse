@@ -21,7 +21,7 @@ flowchart LR
 
 ## Local Delta OSS vs. Databricks Auto Loader
 
-| | Local (implemented; CI on synthetic data, Docker on real data) | Databricks (prepared, **not yet run**) |
+| | Local (implemented; CI on synthetic data, Docker on real data) | Databricks (**run on Free Edition**, 2026-12-18; [evidence](databricks_deployment.md#first-workspace-run-2026-12-18)) |
 |---|---|---|
 | Entry point | `python -m claims_lakehouse.bronze` → `ingest.run` | `claims-lakehouse-task bronze` (Lakeflow Job task) → `autoloader.main(spark, settings)`; see [deployment](databricks_deployment.md#auto-loader-and-the-unity-catalog-volume) |
 | Stream source | Spark Structured Streaming file source, `readStream.format("binaryFile")` | Auto Loader, `readStream.format("cloudFiles")` with `cloudFiles.format=binaryFile` |

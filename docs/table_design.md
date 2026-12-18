@@ -1,8 +1,8 @@
 # Table design: landing → Bronze → Silver → Gold
 
 Status per layer: **Landing: implemented (step 4). Bronze: implemented locally on Delta
-OSS, tested in CI and validated on the real data in Docker (step 5). The Databricks Auto Loader path is written but not yet run
-on Databricks.** Silver and Gold are designed here and not yet implemented.
+OSS, tested in CI and validated on the real data in Docker (step 5). The Databricks Auto Loader path ran on Databricks Free Edition
+on 2026-12-18.** Silver and Gold are designed here and not yet implemented.
 
 Unity Catalog names are `${catalog}.<schema>.<table>`, with schemas `landing` (a volume),
 `bronze`, `silver`, `gold` and `restricted`. Every table carries the audit columns from

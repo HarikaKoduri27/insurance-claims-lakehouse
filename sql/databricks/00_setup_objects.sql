@@ -1,6 +1,6 @@
 -- Databricks workspace setup: schemas and Volumes for the Lakeflow Job.
--- STATUS: prepared, NOT yet run. Run by hand in the Databricks SQL editor, as the
--- workspace owner, only after deployment has been approved (docs/databricks_deployment.md).
+-- STATUS: run on the Free Edition workspace on 2026-12-18. Run by hand in the Databricks SQL
+-- editor, as the workspace owner, before the first deployment (docs/databricks_deployment.md).
 --
 -- Catalog: 'workspace' (the default catalog of a Free Edition workspace). If you use a
 -- different catalog, replace every 'workspace.' below and pass --var catalog=<name>.

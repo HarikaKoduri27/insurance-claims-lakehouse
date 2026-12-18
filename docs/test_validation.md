@@ -88,8 +88,18 @@ https://github.com/HarikaKoduri27/insurance-claims-lakehouse/actions/runs/501692
 The separate manual workflow `realdata.yml` would download the source on a runner, but
 Mendeley returns HTTP 403 to GitHub-hosted runners, so real-data validation is done in Docker only.
 
-## What neither run covers
+## Databricks Free Edition run (2026-12-18)
 
-Neither environment is Databricks. Nothing in this project has run on a Databricks workspace yet:
-the bundle, job, Auto Loader stream and Volumes are prepared, **not yet run**
-([deployment](databricks_deployment.md)).
+A third environment, separate from both runs above: the Lakeflow Job on a Databricks Free
+Edition workspace (serverless compute, environment version 5), on the same landed files
+uploaded to a Unity Catalog Volume. Full evidence is in
+[the deployment guide](databricks_deployment.md#first-workspace-run-2026-12-18).
+
+| | Result |
+|---|---|
+| Load run (`423460480567312`) | Succeeded in 9.0 min; `verify` 10/10 |
+| Counts and totals | Equal to the Docker real-data run: 105,457 Bronze / Silver / Gold fact rows, 98 quarantined, €33,318,874.23 premium, €16,186,963.79 claims cost, 41,610 claims, 14,835 zero-exposure rows |
+| Idempotent rerun (`862867516314398`) | Succeeded in 3.9 min; 0 Silver batches, 0 Gold rows changed, no Bronze commit |
+| Earlier attempts | Runs 1 to 4 failed in `bronze` on a Databricks-only bug, fixed in [DD-032](design_decisions.md#dd-032--bronze-table-checks-compare-by-value-each-deployed-wheel-gets-a-unique-version) |
+
+Not covered on Databricks: ML, the step 8 two-rebuild reconciliation, governance, dashboards.

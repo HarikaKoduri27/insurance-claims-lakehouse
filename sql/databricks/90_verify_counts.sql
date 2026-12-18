@@ -1,5 +1,5 @@
 -- Databricks verification queries, run by hand in the SQL editor after a job run.
--- STATUS: prepared, NOT yet run on Databricks.
+-- STATUS: run after the 2026-12-18 workspace runs; every value matched.
 --
 -- Expected values are those of the validated local Docker run on the same landed files
 -- (docs/reconciliation.md). A Databricks run is correct only if every row below matches.

@@ -1,6 +1,6 @@
 """Lakeflow Job task entry point: ``claims-lakehouse-task <stage> [options]``.
 
-STATUS: prepared, NOT yet run on Databricks.
+STATUS: run on Databricks Free Edition on 2026-12-18 (docs/databricks_deployment.md).
 
 One console script serves every task of the job in ``resources/claims_pipeline.job.yml``;
 the first argument names the stage:

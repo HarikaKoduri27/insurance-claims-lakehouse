@@ -512,7 +512,7 @@ row-level tables (Unity Catalog) is not configured.
 
 ## DD-030 · Databricks deployment: one wheel entry point, objects created by hand, `workspace` catalog
 
-**Status.** Prepared in step 11, **not yet run** on Databricks.
+**Status.** Prepared in step 11; run on Databricks Free Edition on 2026-12-18 (fixes in DD-032).
 
 **Decision.** Deploy with a Databricks Asset Bundle (`databricks.yml`,
 `resources/claims_pipeline.job.yml`) to a Free Edition workspace in development mode. The

@@ -19,7 +19,7 @@ dependencies = [
     "openpyxl>=3.1,<4",
 ]
 
-# Databricks Lakeflow Job tasks (python_wheel_task entry_point). Prepared, not yet run there.
+# Databricks Lakeflow Job tasks (python_wheel_task entry_point). Run on Free Edition 2026-12-18.
 [project.scripts]
 claims-lakehouse-task = "claims_lakehouse.databricks.tasks:main"
 

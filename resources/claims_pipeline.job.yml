@@ -1,6 +1,6 @@
 # Lakeflow Job: landed files -> Bronze -> Silver -> Gold -> cross-layer verification.
 #
-# STATUS: PREPARED, NOT YET RUN on Databricks.
+# STATUS: run on Databricks Free Edition on 2026-12-18 (see docs/databricks_deployment.md).
 #
 # Order and dependencies are strict (one task at a time, well inside Free Edition's limit of
 # 5 concurrent job tasks). Every task runs the same stage code that is tested locally and in
@@ -18,7 +18,7 @@ resources:
       description: >-
         Replayed historical policy periods (not a live stream) from a Unity Catalog Volume
         through Bronze (Auto Loader, availableNow), Silver and Gold, with per-stage
-        reconciliation and a final cross-layer check. Prepared; not yet run.
+        reconciliation and a final cross-layer check.
       # Bronze checkpoints and Delta transaction ids make reruns safe, but two runs at once
       # would race on the same checkpoint files.
       max_concurrent_runs: 1
