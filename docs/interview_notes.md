@@ -288,3 +288,31 @@ itself.
 cohort flagged immature. Row-level tables hold no personal attributes; the segment
 summary uses the same suppression rule as Gold. Given the caveat, the queue mostly ranks
 by recent claim history, and I'd say so to anyone using it.
+
+## Step 10: Recording the full Docker validation
+
+**Two kinds of green.** CI runs on every push but cannot see the real data, so it skips the
+26 real-data tests. The full Docker run mounts the downloaded, checksum-verified data and runs
+everything: 267 passed, 0 skipped, in just under an hour. I keep both in
+[`docs/test_validation.md`](test_validation.md) with the exact command, and I never quote the
+CI count as if it covered the real data.
+
+## Step 11: Databricks deployment, prepared but not run
+
+**What is ready.** An Asset Bundle for Free Edition: a Lakeflow Job `preflight → bronze →
+silver → gold → verify` of serverless Python wheel tasks, all calling one console script that
+wraps the same stage runners I tested locally. A stage whose reconciliation is not balanced
+raises, so the job stops instead of carrying bad data forward. `verify` re-checks the layers
+against each other: rows, money to the cent, zero-exposure rows, quarantine, the disclosure audit.
+
+**What I checked first.** Free Edition limits from the official docs: serverless only, at most
+5 concurrent tasks, a default `workspace` catalog, `availableNow` as the only sensible Auto
+Loader trigger. The design fitted without changes; only the catalog default moved to
+`workspace` because creating catalogs is not documented for Free Edition.
+
+**What I did not claim.** The CLI is not installed and `bundle validate` needs a workspace
+login, so validation is offline only: YAML structure, wiring, names shared by the bundle, SQL
+and code, and a wheel build. I listed eight concrete serverless risks (for example, Bronze's
+`foreachBatch` captures the outer Spark session, which Spark Connect may not allow) instead of
+guessing, and left ML out of the job because its MLflow logging is local-only. Deployment
+status is "not yet run" until a real run is recorded.

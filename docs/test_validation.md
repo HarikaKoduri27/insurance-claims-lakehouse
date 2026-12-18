@@ -70,15 +70,24 @@ All 14 come from installed libraries, not from code in this repository:
 - **SQLAlchemy via MLflow:** `SADeprecationWarning: The noload loader strategy is deprecated`,
   raised inside MLflow's SQLite tracking store.
 
+Step 11 added `tests/test_databricks_bundle.py`: 35 offline tests that run in CI, and one
+real-data test that checks the reports of the validated local run pass the job's `verify`
+checks. That test passed locally against the existing reports; the Docker suite was not
+rerun for step 11 because no pipeline code changed.
+
 ## Latest CI run
 
+https://github.com/HarikaKoduri27/insurance-claims-lakehouse/actions/runs/50338500699 on
+`9ed727b` (step 10): success, **241 passed, 26 skipped** (all 26 are the real-data tests); the
+test step took 12 min 39 s. The run for the code tested in Docker,
 https://github.com/HarikaKoduri27/insurance-claims-lakehouse/actions/runs/50169294109 on
-`0dffce3`: success, **241 passed, 26 skipped** (all 26 are the real-data tests); the test step
-took 14 min 40 s. Ruff and SQLFluff run in the same job, before the tests.
+`0dffce3`, had the same result. Ruff and SQLFluff run in the same job, before the tests.
 
 The separate manual workflow `realdata.yml` would download the source on a runner, but
 Mendeley returns HTTP 403 to GitHub-hosted runners, so real-data validation is done in Docker only.
 
 ## What neither run covers
 
-Neither environment is Databricks. Nothing in this project has run on a Databricks workspace yet.
+Neither environment is Databricks. Nothing in this project has run on a Databricks workspace yet:
+the bundle, job, Auto Loader stream and Volumes are prepared, **not yet run**
+([deployment](databricks_deployment.md)).

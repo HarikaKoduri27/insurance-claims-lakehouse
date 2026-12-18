@@ -509,3 +509,47 @@ access control.
 
 **Limits.** The queue is a prioritization list, not a decision. Access control on the
 row-level tables (Unity Catalog) is not configured.
+
+## DD-030 · Databricks deployment: one wheel entry point, objects created by hand, `workspace` catalog
+
+**Status.** Prepared in step 11, **not yet run** on Databricks.
+
+**Decision.** Deploy with a Databricks Asset Bundle (`databricks.yml`,
+`resources/claims_pipeline.job.yml`) to a Free Edition workspace in development mode. The
+Lakeflow Job is a strict chain `preflight → bronze → silver → gold → verify` of serverless
+`python_wheel_task`s that all call one console script, `claims-lakehouse-task <stage>`
+(`src/claims_lakehouse/databricks/tasks.py`). Settings come only from job parameters (never
+`.env`). The SQL files are synced with the bundle and found through `SQL_DIR`. Schemas and
+Volumes are created once by a hand-run SQL script, not as bundle resources. The default
+catalog is `workspace`.
+
+**Why.**
+- Free Edition is serverless only, so every task needs a serverless environment; a wheel
+  task carries the tested package unchanged.
+- One entry point keeps the stage code identical to the local runners. The wrapper only
+  turns "report not balanced" into a failed task, so later stages never run on bad input.
+- `bundle destroy` would drop bundle-managed schemas and Volumes with their data. Creating
+  them by hand keeps the job disposable and the data safe.
+- Free Edition always has the `workspace` catalog; the documentation does not say whether
+  other catalogs can be created. `claims` stays one variable away (`--var catalog=claims`).
+- Landing stays local (tested, step 4), and the landed files are uploaded to a Volume by
+  hand, so the job never reads the raw source and the bundle never uploads data.
+
+**Trade-offs.** The step 8 two-rebuild reconciliation stays local; on Databricks the
+`verify` task runs the per-stage reports and 10 cross-layer checks instead. Several
+serverless behaviours that Bronze relies on are undocumented or preview-gated; they are
+listed as risks R1 to R8 in [the deployment guide](databricks_deployment.md#open-risks-to-check-on-the-first-run)
+and are to be confirmed on the first run, not assumed.
+
+## DD-031 · ML stays out of the Databricks job until it is adapted
+
+**Decision.** The job stops at Gold. The step 9 ML workflow is not a task.
+
+**Why.** It logs to a local SQLite MLflow store and registry; Unity Catalog's registry needs
+three-level names and model signatures; the serverless package versions differ from the
+validated local ones; and it is not documented whether Unity Catalog model registration
+works from serverless job compute. Running it unchanged would fail, or produce results
+that were never validated. A proposal is in
+[the deployment guide](databricks_deployment.md#ml-on-databricks-not-included-yet). It needs
+approval, and its results would have to be compared with the local evaluation before being
+reported.

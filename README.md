@@ -9,8 +9,9 @@ severity marts in SQL, trains claims frequency and annual cost models with
 MLflow, and serves dashboard-ready Gold tables plus a policy review queue,
 with data-quality controls and privacy governance throughout.
 
-It runs three ways from one codebase: **locally in Docker**, on **Databricks
-Free Edition** (serverless), and with an optional **AWS** landing zone.
+It is designed to run three ways from one codebase: **locally in Docker** (implemented and
+tested), on **Databricks Free Edition** (serverless; deployment prepared, **not yet run**),
+and with an optional **AWS** landing zone.
 **Snowflake** load scripts reproduce the Gold marts in a second warehouse.
 
 > **Status: under construction.** Built in small, reviewable steps. The table
@@ -24,6 +25,14 @@ Free Edition** (serverless), and with an optional **AWS** landing zone.
 > insurance pricing performance. The ablation model without those features is the
 > defensible comparison, and it improves only modestly on a portfolio average
 > ([details](docs/ml.md#the-prior-period-claims-pattern)).
+
+> **Databricks deployment: NOT YET RUN — awaiting workspace access and the owner's explicit approval.**
+>
+> | | Status |
+> |---|---|
+> | Locally implemented and tested | Landing, Bronze, Silver, Gold, reconciliation, ML: CI on synthetic data, Docker on the real data ([test validation](docs/test_validation.md)) |
+> | Databricks deployment prepared | Asset Bundle, Lakeflow Job (`preflight → bronze → silver → gold → verify`), Auto Loader on a Unity Catalog Volume, setup and verification SQL, runbook; checked offline only ([deployment](docs/databricks_deployment.md)) |
+> | Databricks deployment not yet run | No bundle validated against a workspace, deployed or run; no Volume, table or Auto Loader stream created; no data uploaded. ML is not part of the job ([DD-031](docs/design_decisions.md#dd-031--ml-stays-out-of-the-databricks-job-until-it-is-adapted)) |
 
 ## Business problem
 
@@ -55,10 +64,10 @@ flowchart LR
 | # | Skill | Evidence (files / features) | Status |
 |---|---|---|---|
 | 1 | SQL | Silver/Gold `.sql` transformations, star-schema DDL, claims-ratio and frequency/severity queries | In progress. **Done:** Silver in 12 SQLFluff-clean files ([`sql/silver`](sql/silver)): typing, CDC `MERGE`, SCD Type 2, window-based lagged features, reconciliation. **Gold** in 9 SQLFluff-clean files ([`sql/gold`](sql/gold)): star schema (one fact, seven dimensions incl. SCD2 contract), claims-ratio / frequency / severity / retention marts with explicit populations, cell-level suppression, cross-foot queries ([docs](docs/gold.md)) |
-| 2 | Python | Download + checksum verification, PySpark ingest, data-quality checks, ML, pytest | In progress: verified download, source profiling, env-var config, landing/replay, Bronze, Silver and Gold packages, a linear-algebra disclosure audit, the ML package, 267 tests (the 26 real-data tests need the downloaded data and run in the Docker image; all 267 passed there, 0 skipped, in 59 min 58 s; [validation record](docs/test_validation.md)) |
+| 2 | Python | Download + checksum verification, PySpark ingest, data-quality checks, ML, pytest | In progress: verified download, source profiling, env-var config, landing/replay, Bronze, Silver and Gold packages, a linear-algebra disclosure audit, the ML package, the Databricks job entry point; 303 tests, of which 27 need the downloaded real data (skipped in CI). The full Docker run at the end of step 9 passed all 267 tests that existed then, 0 skipped, in 59 min 58 s ([validation record](docs/test_validation.md)) |
 | 3 | AWS | Terraform S3 + least-privilege IAM, Lambda file validator, env-var config | Planned |
-| 4 | Data pipelines | Lakeflow Job with dependencies/retries/alerts, incremental replay, idempotent reruns | In progress. **Done:** renewal-month replay with idempotent batches and ledger ([`land`](src/claims_lakehouse/land)); Bronze, a checkpointed `availableNow` ingestion with three-layer idempotency ([`bronze`](src/claims_lakehouse/bronze)); **real-data Bronze Delta ingestion validated in Docker**: 7/7 real-data tests, 37 batches, 105,457 rows in Bronze + 98 in quarantine + 0 rejected = 105,555, every batch balanced, rerun ingested nothing ([evidence](docs/bronze.md#real-data-status-step-5-delta-write-validated-in-docker)); Spark/Delta tests passing in CI on synthetic fixtures (37, Bronze and Silver); **Silver** incremental CDC on the real data in Docker: 105,457 Bronze rows → 105,457 Silver rows, 0 parse errors, balanced, rerun a no-op ([evidence](docs/silver.md#real-data-results-docker)); **Gold** rebuilt from Silver with hash-guarded MERGEs: 105,457 fact rows, rerun commits 0 inserted / updated / deleted rows in all 14 tables ([evidence](docs/gold.md#real-data-results-docker)). **Not started:** orchestration (Lakeflow Job) |
-| 5 | Databricks | Delta medallion, Unity Catalog names, Auto Loader, Asset Bundle, SQL dashboard | In progress. **Done:** Bronze, Silver and Gold Delta tables named `claims.bronze.*` / `claims.silver.*` / `claims.gold.*`, written with Delta Lake OSS (real data, in Docker) and tested in CI, including Delta `MERGE`. **Not yet deployed or tested on Databricks:** the Auto Loader entry point (written only) and Unity Catalog (not configured) |
+| 4 | Data pipelines | Lakeflow Job with dependencies/retries/alerts, incremental replay, idempotent reruns | In progress. **Done:** renewal-month replay with idempotent batches and ledger ([`land`](src/claims_lakehouse/land)); Bronze, a checkpointed `availableNow` ingestion with three-layer idempotency ([`bronze`](src/claims_lakehouse/bronze)); **real-data Bronze Delta ingestion validated in Docker**: 7/7 real-data tests, 37 batches, 105,457 rows in Bronze + 98 in quarantine + 0 rejected = 105,555, every batch balanced, rerun ingested nothing ([evidence](docs/bronze.md#real-data-status-step-5-delta-write-validated-in-docker)); Spark/Delta tests passing in CI on synthetic fixtures (37, Bronze and Silver); **Silver** incremental CDC on the real data in Docker: 105,457 Bronze rows → 105,457 Silver rows, 0 parse errors, balanced, rerun a no-op ([evidence](docs/silver.md#real-data-results-docker)); **Gold** rebuilt from Silver with hash-guarded MERGEs: 105,457 fact rows, rerun commits 0 inserted / updated / deleted rows in all 14 tables ([evidence](docs/gold.md#real-data-results-docker)). **Prepared, not yet run:** the Lakeflow Job in a Databricks Asset Bundle, a strict chain `preflight → bronze → silver → gold → verify` with retries on the idempotent stages, one run at a time, and a stage that fails whenever a reconciliation is not balanced ([job](resources/claims_pipeline.job.yml), [deployment](docs/databricks_deployment.md)). **Not done:** alerts beyond failure e-mail, any run on Databricks |
+| 5 | Databricks | Delta medallion, Unity Catalog names, Auto Loader, Asset Bundle, SQL dashboard | In progress. **Done:** Bronze, Silver and Gold Delta tables named `claims.bronze.*` / `claims.silver.*` / `claims.gold.*`, written with Delta Lake OSS (real data, in Docker) and tested in CI, including Delta `MERGE`. **Prepared, not yet run:** Asset Bundle ([`databricks.yml`](databricks.yml)) for Free Edition (serverless, development mode), Lakeflow Job, Auto Loader Bronze entry point reading a Unity Catalog Volume, `workspace` catalog schemas and Volumes ([setup SQL](sql/databricks/00_setup_objects.sql)), beginner runbook with Free Edition limits checked against the official docs ([deployment](docs/databricks_deployment.md)); validated offline only (36 tests), as the Databricks CLI is not installed and `bundle validate` needs a workspace login. **Not done:** deployment, any workspace run, Unity Catalog governance, SQL dashboard |
 | 6 | AI / ML | Frequency (Poisson) and severity (Gamma) models, expected cost, time-based split, MLflow, drift check | **Done (local, with a caveat).** Read the caveat above first. Poisson and Gamma GLM baselines vs gradient-boosting challengers, exposure offset, two-stage expected cost, chronological split (train Nov 2015 – Jun 2017, test Jul – Dec 2017, 2018 scored as immature only), selection on a validation slice by a rule fixed in advance; a first-class **ablation** without the prior-period features; every metric split by first- vs later-observed periods; explicit feature allow-list with an end-to-end leakage test; local MLflow tracking and registry; Gold scores and a suppressed review queue ([ML](docs/ml.md), [evaluation](docs/ml_evaluation.md), model cards for [frequency](docs/model_cards/claims_frequency.md) and [severity](docs/model_cards/claims_severity.md)). Ablation frequency model: Poisson deviance 1.556 vs 1.630 for the training average (D² 0.05). Severity: no model meaningfully beats the flat average. **Not done:** Databricks / remote MLflow, any production use |
 | 7 | Data quality | Quarantine with reasons, dedup, CDC MERGE, SCD2 history, reconciliation report | In progress: quarantine with reason codes, reject path, duplicate counts, batch-level reconciliation at landing; landing→Bronze reconciliation recounted from the Delta tables (balanced on the real data), rescued malformed lines, schema drift gate; **Silver:** strict parsing with retained parse-failure flags and a parse-error table, CDC `MERGE` (late, duplicate and stale batches tested), SCD2 history with continuity checks, claim-type sample dedup (7,366 → 7,234), Bronze→Silver reconciliation (balanced). 404 periods whose contract lapsed before the period began get zero exposure but keep their premium and claim cost; metric populations exclude them explicitly ([DD-022](docs/design_decisions.md#dd-022--lapse-date-before-the-period-start-zero-exposure-approved)); **Gold:** fact reconciles to Silver (rows, premium, claim cost, claims, exposure), SCD2 join guard, 15 mart cross-foot checks and 12 sensitivity ties to Silver, all passing on the real data; **end-to-end reconciliation** source → landing → Bronze → Silver → Gold with rows, euros and exposure at every stage, per-batch balance, idempotency at every layer, SCD2 and leakage checks, and a reviewer gate table generated from aggregate-only evidence ([report](docs/reconciliation.md)) |
 | 8 | Snowflake | Gold export, stage + `COPY INTO`, masking and row-access policies | Planned |
@@ -170,6 +179,17 @@ Outputs land under `data/landing/` (git-ignored). The batch ledger and reconcili
 files are in `data/landing/_control/`. The landing layout is described in
 [`docs/table_design.md`](docs/table_design.md#raw-landing-step-4-implemented).
 
+**Databricks (prepared, NOT YET RUN).** Deployment needs workspace access and the owner's
+explicit approval. The runbook, Free Edition limits, Volume paths, permissions and open risks
+are in [`docs/databricks_deployment.md`](docs/databricks_deployment.md). Once authorized, the
+commands are:
+
+```powershell
+databricks bundle validate -t free -p claims-free
+databricks bundle deploy -t free -p claims-free
+databricks bundle run -t free -p claims-free claims_pipeline
+```
+
 Docker (pinned Spark/Delta runtime: Python 3.12, Java 17, PySpark 4.3.0, delta-spark 4.5.0):
 
 ```powershell
@@ -195,7 +215,7 @@ GitHub Actions CI is a different check: it has no access to the real data, so it
 
 | Document | Contents |
 |---|---|
-| [Design decisions](docs/design_decisions.md) | DD-001 to DD-029: what was decided, why, and the trade-offs |
+| [Design decisions](docs/design_decisions.md) | DD-001 to DD-031: what was decided, why, and the trade-offs |
 | [Data dictionary](docs/data_dictionary.md) | Every column by layer, with leakage, look-ahead and privacy flags |
 | [Metric definitions](docs/metric_definitions.md) | Claims ratio (headline and all), exposure, frequency, severity, review queue |
 | [ML](docs/ml.md) | Step 9: caveat, population and split, models, full vs ablation results, first- vs later-observed periods, MLflow, scoring and review queue, limitations |
@@ -211,6 +231,7 @@ GitHub Actions CI is a different check: it has no access to the real data, so it
 | [Data profile](docs/data_profile.md) | Aggregate facts about the source |
 | [Privacy review](docs/data_privacy_review.md) | Re-identification risk and handling by layer |
 | [Drift log](docs/drift_log.md) | Observed shifts in the source (DRIFT-001: the 2016→2017 frequency change, measured as mostly a composition effect) |
+| [Databricks deployment](docs/databricks_deployment.md) | Prepared, not yet run: bundle, Lakeflow Job, Auto Loader on a Volume, Free Edition limits, runbook, open risks, troubleshooting |
 | [Test validation](docs/test_validation.md) | CI vs Docker real-data runs: exact commands, runtime, results, warnings |
 | [Interview notes](docs/interview_notes.md) | How to explain each step |
 
