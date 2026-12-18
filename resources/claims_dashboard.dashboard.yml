@@ -1,0 +1,14 @@
+# Step 13: AI/BI (Lakeview) dashboard over the published Gold marts only.
+# The definition is generated from sql/dashboard/*.sql:
+#   python -m claims_lakehouse.databricks.dashboard build
+# Layout, metric definitions, maturity and suppression treatment: docs/dashboard.md.
+
+resources:
+  dashboards:
+    claims_portfolio:
+      display_name: Motor claims portfolio (Gold)
+      file_path: ../databricks/dashboards/claims_portfolio.lvdash.json
+      warehouse_id: ${var.warehouse_id}
+      # Viewers run every query with their own Unity Catalog permissions, never with the
+      # publisher's, so the dashboard cannot widen access to any table.
+      embed_credentials: false

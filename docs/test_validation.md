@@ -77,13 +77,15 @@ rerun for step 11 because no pipeline code changed.
 
 ## Latest CI run
 
-https://github.com/HarikaKoduri27/insurance-claims-lakehouse/actions/runs/50364287181 on
-`d209415` (step 11, after the Databricks run): success, **277 passed, 27 skipped** (all 27 are
-the real-data tests); the test step took 14 min 18 s; Ruff and SQLFluff passed. This run
-predates step 12 and does not validate the governance code; the CI run for the step 12
-commit is recorded in the commit's GitHub Actions history.
+https://github.com/HarikaKoduri27/insurance-claims-lakehouse/actions/runs/50373524259 on
+`b479abb` (step 12, governance): success, **300 passed, 27 skipped** (all 27 are the real-data
+tests); the test step took 14 min 33 s; Ruff and SQLFluff passed. This run predates step 13
+and does not validate the dashboard code; the CI run for the step 13 commit is recorded in
+the commit's GitHub Actions history.
 
-Earlier runs: step 11 before the Databricks run,
+Earlier runs: step 11 after the Databricks run,
+https://github.com/HarikaKoduri27/insurance-claims-lakehouse/actions/runs/50364287181 on
+`d209415`, 277 passed and 27 skipped (14 min 18 s); step 11 before the Databricks run,
 https://github.com/HarikaKoduri27/insurance-claims-lakehouse/actions/runs/50341553267 on
 `6612466`, 276 passed and 27 skipped (12 min 53 s); step 10,
 https://github.com/HarikaKoduri27/insurance-claims-lakehouse/actions/runs/50338500699 on
@@ -120,3 +122,13 @@ no hard-coded principals, masks on both exact-date columns, no data values in me
 unsafe principals refused. In-workspace results (executed vs inspected vs enforced, and
 the fact that enforcement was only tested as the owner) are in
 [governance](governance.md#observed-results-2026-12-18).
+
+## Step 13 dashboard checks
+
+`tests/test_databricks_dashboard.py` (offline, run in CI) checks the dashboard SQL and the
+exported definition: Gold-only sources, metric formulas, mature-only KPIs, grey immature
+series, no zero-filling or re-aggregation of suppressed values, no identifier or date
+columns, and that the committed definition is the build of the SQL. The deployed dashboard
+was validated live with `python -m claims_lakehouse.databricks.dashboard validate`: all 6
+datasets executed and reconciled. Rendering was not checked visually
+([dashboard](dashboard.md#validation)).

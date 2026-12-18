@@ -349,3 +349,42 @@ and I say so. Bronze and the raw files still hold exact dates, protected only by
 and admins can remove masks. Lineage shows no exact-date column feeding Gold, and the job's
 preflight now fails if its identity would be masked, so masks cannot silently turn Silver
 ages into NULLs.
+
+## Step 13: Databricks AI/BI dashboard
+
+**Architecture.** Six SQL datasets in `sql/dashboard/`, one per file, linted like the rest
+of the SQL. A small builder turns them into the exported `.lvdash.json`, and the Asset Bundle
+deploys it next to the job. A test fails if the committed definition is not the build of the
+SQL, so the queries I review are the queries that run.
+
+**Gold only.** The datasets read the four published marts and nothing else: no fact, no
+Silver, no restricted table. A test parses every `FROM` and checks the sources against the
+governance classification. The dashboard is published with embedded credentials off, so a
+viewer queries with their own Unity Catalog access, not mine.
+
+**Metrics.** I reused the documented definitions instead of inventing new ones:
+- claims ratio = cost / premium (not a loss ratio, because the premium includes taxes and
+  expenses);
+- frequency = claims / exposure-years;
+- severity = cost / claims.
+
+The KPI counts policy periods, not contracts, because Gold publishes distinct contracts per
+cell only, and adding them up would double count renewals. Retention by segment uses the
+lapse mart's own definition on the segment mart's columns. In-period lapse isn't published
+by segment, so I don't show it there.
+
+**Maturity.** The headline KPIs come from the mature, headline-population row of the
+sensitivity mart, so no 2018 renewal can leak in. Immature months appear in grey with a note
+on every page that their claims are still developing. The validator checks that mature plus
+immature adds up to the all-period headline.
+
+**Suppression.** Gold already hides small groups and their complements. The dashboard must
+not undo that: tiles plot published rows without re-aggregating them, nothing turns NULL
+into 0, and the one query that sums months returns NULL for a group if any month in it is
+hidden. Two 2018 months have a suppressed lapse split; they show as gaps, not zeros.
+
+**What I did not claim.** I validated through the API and the warehouse: the deployed
+definition equals the repository, every dataset runs, and the KPIs reconcile. I had no
+browser, so I have not seen the rendered dashboard and took no screenshots. The first deploy
+taught me that Lakeview joins text lines without separators, which I found by reading the
+definition back.

@@ -1,0 +1,2498 @@
+{
+  "datasets": [
+    {
+      "name": "kpi_mature_headline",
+      "displayName": "Headline KPIs, mature periods (mart_sensitivity)",
+      "queryLines": [
+        "-- Dashboard dataset: headline KPIs, mature periods only (docs/dashboard.md).\n",
+        "-- Source: the published sensitivity mart. Population headline_excl_both = Mature ∩ Headline\n",
+        "-- (zero-exposure periods excluded), so immature 2018 renewals never enter these figures.\n",
+        "-- A suppressed row returns nothing rather than a partial or zero value.\n",
+        "SELECT\n",
+        "    periods AS policy_periods,\n",
+        "    annual_premium,\n",
+        "    claims_cost,\n",
+        "    claims_count,\n",
+        "    exposure_years,\n",
+        "    claims_ratio,\n",
+        "    claim_frequency,\n",
+        "    claim_severity\n",
+        "FROM workspace.gold.mart_sensitivity\n",
+        "WHERE\n",
+        "    period_scope = 'mature'\n",
+        "    AND population = 'headline_excl_both'\n",
+        "    AND NOT suppressed\n"
+      ]
+    },
+    {
+      "name": "maturity_comparison",
+      "displayName": "Mature vs immature (mart_portfolio_monthly)",
+      "queryLines": [
+        "-- Dashboard dataset: mature vs immature headline figures side by side (docs/dashboard.md).\n",
+        "-- Source: the published monthly mart; every month is wholly mature or wholly immature.\n",
+        "-- Ratios follow docs/metric_definitions.md: claims ratio = cost / premium, frequency =\n",
+        "-- claims / exposure-years, severity = cost / claims. If any month in a group is suppressed,\n",
+        "-- the whole group is NULL, so a sum never silently omits a hidden month.\n",
+        "SELECT\n",
+        "    maturity,\n",
+        "    CASE\n",
+        "        WHEN maturity = 'mature' THEN 'Mature: renewals Nov 2015 to Dec 2017'\n",
+        "        ELSE 'IMMATURE: 2018 renewals, claims still developing'\n",
+        "    END AS period_label,\n",
+        "    count(*) AS renewal_months,\n",
+        "    CASE WHEN NOT bool_or(headline_suppressed) THEN sum(headline_periods) END AS policy_periods,\n",
+        "    CASE WHEN NOT bool_or(headline_suppressed) THEN sum(headline_annual_premium) END AS annual_premium,\n",
+        "    CASE WHEN NOT bool_or(headline_suppressed) THEN sum(headline_claims_cost) END AS claims_cost,\n",
+        "    CASE WHEN NOT bool_or(headline_suppressed) THEN sum(headline_claims_count) END AS claims_count,\n",
+        "    CASE\n",
+        "        WHEN NOT bool_or(headline_suppressed)\n",
+        "            THEN sum(headline_claims_cost) / nullif(sum(headline_annual_premium), 0)\n",
+        "    END AS claims_ratio,\n",
+        "    CASE\n",
+        "        WHEN NOT bool_or(headline_suppressed)\n",
+        "            THEN sum(headline_claims_count) / nullif(sum(headline_exposure_years), 0)\n",
+        "    END AS claim_frequency,\n",
+        "    CASE\n",
+        "        WHEN NOT bool_or(headline_suppressed)\n",
+        "            THEN sum(headline_claims_cost) / nullif(sum(headline_claims_count), 0)\n",
+        "    END AS claim_severity\n",
+        "FROM workspace.gold.mart_portfolio_monthly\n",
+        "GROUP BY maturity\n"
+      ]
+    },
+    {
+      "name": "monthly_performance",
+      "displayName": "Monthly performance (mart_portfolio_monthly)",
+      "queryLines": [
+        "-- Dashboard dataset: one row per renewal month, Headline population (docs/dashboard.md).\n",
+        "-- Source: the published monthly mart, values as published (NULL if suppressed, never 0).\n",
+        "-- renewal_month_start is the first day of the renewal month, used only as a chart axis.\n",
+        "SELECT\n",
+        "    make_date(renewal_year, renewal_month, 1) AS renewal_month_start,\n",
+        "    maturity,\n",
+        "    CASE WHEN headline_suppressed THEN 'suppressed' ELSE 'published' END AS headline_status,\n",
+        "    headline_periods,\n",
+        "    headline_annual_premium,\n",
+        "    headline_claims_cost,\n",
+        "    headline_claims_count,\n",
+        "    headline_claims_ratio,\n",
+        "    headline_claim_frequency,\n",
+        "    headline_claim_severity\n",
+        "FROM workspace.gold.mart_portfolio_monthly\n"
+      ]
+    },
+    {
+      "name": "segment_performance",
+      "displayName": "Segment performance (mart_segment)",
+      "queryLines": [
+        "-- Dashboard dataset: one row per segment value and maturity (docs/dashboard.md).\n",
+        "-- Source: the published segment mart (risk type, area, channel, age band); no other\n",
+        "-- dimensions exist in Gold. Values as published: NULL if suppressed, never 0.\n",
+        "-- retention_rate uses the definition of gold.mart_lapse_retention (periods in force /\n",
+        "-- periods offered = headline periods / all periods), from two values of the same row,\n",
+        "-- and is NULL whenever either group in the row is suppressed.\n",
+        "SELECT\n",
+        "    segment_type,\n",
+        "    segment_value,\n",
+        "    maturity,\n",
+        "    CASE\n",
+        "        WHEN headline_suppressed OR zero_exposure_suppressed THEN 'suppressed'\n",
+        "        ELSE 'published'\n",
+        "    END AS publication_status,\n",
+        "    headline_contracts,\n",
+        "    headline_periods,\n",
+        "    headline_annual_premium,\n",
+        "    headline_claims_cost,\n",
+        "    headline_claims_ratio,\n",
+        "    headline_claim_frequency,\n",
+        "    headline_claim_severity,\n",
+        "    all_periods AS periods_offered,\n",
+        "    CASE\n",
+        "        WHEN NOT (headline_suppressed OR zero_exposure_suppressed)\n",
+        "            THEN headline_periods / nullif(all_periods, 0)\n",
+        "    END AS retention_rate\n",
+        "FROM workspace.gold.mart_segment\n"
+      ]
+    },
+    {
+      "name": "lapse_retention_monthly",
+      "displayName": "Lapse and retention by month (mart_lapse_retention)",
+      "queryLines": [
+        "-- Dashboard dataset: lapse and retention by renewal month (docs/dashboard.md).\n",
+        "-- Source: the published lapse/retention mart, values as published.\n",
+        "-- retention_rate = periods in force / periods offered (in force = not lapsed at or before\n",
+        "-- the period start). in_period_lapse_rate = periods lapsed during the period / periods in\n",
+        "-- force; NULL where the split is suppressed (groups under 10 contracts or complements).\n",
+        "SELECT\n",
+        "    make_date(renewal_year, renewal_month, 1) AS renewal_month_start,\n",
+        "    maturity,\n",
+        "    periods_offered,\n",
+        "    periods_in_force,\n",
+        "    periods_not_in_force,\n",
+        "    retention_rate,\n",
+        "    in_period_lapse_rate,\n",
+        "    CASE WHEN lapse_split_suppressed THEN 'suppressed' ELSE 'published' END AS lapse_split_status\n",
+        "FROM workspace.gold.mart_lapse_retention\n"
+      ]
+    },
+    {
+      "name": "metric_sensitivity",
+      "displayName": "Population sensitivities (mart_sensitivity)",
+      "queryLines": [
+        "-- Dashboard dataset: the six population definitions for all and mature periods\n",
+        "-- (docs/metric_definitions.md#claims-ratio). Source: the published sensitivity mart.\n",
+        "SELECT\n",
+        "    period_scope,\n",
+        "    population,\n",
+        "    population_order,\n",
+        "    excludes,\n",
+        "    CASE WHEN suppressed THEN 'suppressed' ELSE 'published' END AS publication_status,\n",
+        "    periods,\n",
+        "    annual_premium,\n",
+        "    claims_cost,\n",
+        "    claims_count,\n",
+        "    claims_ratio,\n",
+        "    claim_frequency,\n",
+        "    claim_severity\n",
+        "FROM workspace.gold.mart_sensitivity\n"
+      ]
+    }
+  ],
+  "pages": [
+    {
+      "name": "overview",
+      "displayName": "Portfolio overview",
+      "layout": [
+        {
+          "widget": {
+            "name": "overview_header",
+            "multilineTextboxSpec": {
+              "lines": [
+                "# Motor insurance claims portfolio\n",
+                "Spanish motor portfolio, renewals Nov 2015 to Nov 2018, aggregated from the **published Gold marts only**. Premium is annual premium after taxes including expenses (not earned premium); claims cost is payments plus reserves at the 2019 extract. Amounts in EUR.\n",
+                "\n",
+                "**Claims ratio** = claims cost / annual premium (not a loss ratio). **Frequency** = claims / exposure-years. **Severity** = claims cost / claims (average cost per claim, within a policy period). The KPIs below cover **mature periods only**.\n"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 6,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_periods",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "kpi_mature_headline",
+                  "fields": [
+                    {
+                      "name": "policy_periods",
+                      "expression": "`policy_periods`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "policy_periods",
+                  "displayName": "Policy periods (mature)",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "none",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 0
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Policy periods (mature)",
+                "showDescription": true,
+                "description": "Mature ∩ Headline: periods ended by 2018-12-31, zero-exposure periods excluded."
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 3,
+            "width": 1,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_premium",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "kpi_mature_headline",
+                  "fields": [
+                    {
+                      "name": "annual_premium",
+                      "expression": "`annual_premium`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "annual_premium",
+                  "displayName": "Annual premium (mature)",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "EUR",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 2
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Annual premium (mature)",
+                "showDescription": true,
+                "description": "Mature ∩ Headline: periods ended by 2018-12-31, zero-exposure periods excluded."
+              }
+            }
+          },
+          "position": {
+            "x": 1,
+            "y": 3,
+            "width": 1,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_cost",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "kpi_mature_headline",
+                  "fields": [
+                    {
+                      "name": "claims_cost",
+                      "expression": "`claims_cost`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "claims_cost",
+                  "displayName": "Claims cost (mature)",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "EUR",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 2
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Claims cost (mature)",
+                "showDescription": true,
+                "description": "Mature ∩ Headline: periods ended by 2018-12-31, zero-exposure periods excluded."
+              }
+            }
+          },
+          "position": {
+            "x": 2,
+            "y": 3,
+            "width": 1,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_ratio",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "kpi_mature_headline",
+                  "fields": [
+                    {
+                      "name": "claims_ratio",
+                      "expression": "`claims_ratio`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "claims_ratio",
+                  "displayName": "Claims ratio (mature)",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 1
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Claims ratio (mature)",
+                "showDescription": true,
+                "description": "Mature ∩ Headline: periods ended by 2018-12-31, zero-exposure periods excluded."
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 3,
+            "width": 1,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_frequency",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "kpi_mature_headline",
+                  "fields": [
+                    {
+                      "name": "claim_frequency",
+                      "expression": "`claim_frequency`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "claim_frequency",
+                  "displayName": "Claim frequency (mature)",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "none",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 3
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Claim frequency (mature)",
+                "showDescription": true,
+                "description": "Mature ∩ Headline: periods ended by 2018-12-31, zero-exposure periods excluded. Per year."
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 3,
+            "width": 1,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_severity",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "kpi_mature_headline",
+                  "fields": [
+                    {
+                      "name": "claim_severity",
+                      "expression": "`claim_severity`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "claim_severity",
+                  "displayName": "Claim severity (mature)",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "EUR",
+                    "abbreviation": "none",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 2
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Claim severity (mature)",
+                "showDescription": true,
+                "description": "Mature ∩ Headline: periods ended by 2018-12-31, zero-exposure periods excluded."
+              }
+            }
+          },
+          "position": {
+            "x": 5,
+            "y": 3,
+            "width": 1,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "overview_maturity_note",
+            "multilineTextboxSpec": {
+              "lines": [
+                "### Mature vs immature\n",
+                "**Immature periods (2018 renewals, grey) have incomplete claims development**: their claims cost is payments plus reserves at the 2019 extract and is still growing. They are never included in the mature headline KPIs.\n"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 6,
+            "width": 6,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "maturity_table",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "maturity_comparison",
+                  "fields": [
+                    {
+                      "name": "period_label",
+                      "expression": "`period_label`"
+                    },
+                    {
+                      "name": "renewal_months",
+                      "expression": "`renewal_months`"
+                    },
+                    {
+                      "name": "policy_periods",
+                      "expression": "`policy_periods`"
+                    },
+                    {
+                      "name": "annual_premium",
+                      "expression": "`annual_premium`"
+                    },
+                    {
+                      "name": "claims_cost",
+                      "expression": "`claims_cost`"
+                    },
+                    {
+                      "name": "claims_count",
+                      "expression": "`claims_count`"
+                    },
+                    {
+                      "name": "claims_ratio",
+                      "expression": "`claims_ratio`"
+                    },
+                    {
+                      "name": "claim_frequency",
+                      "expression": "`claim_frequency`"
+                    },
+                    {
+                      "name": "claim_severity",
+                      "expression": "`claim_severity`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 1,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "period_label",
+                    "displayName": "Periods",
+                    "title": "Periods",
+                    "type": "string",
+                    "displayAs": "string",
+                    "visible": true,
+                    "order": 0,
+                    "alignContent": "left"
+                  },
+                  {
+                    "fieldName": "renewal_months",
+                    "displayName": "Renewal months",
+                    "title": "Renewal months",
+                    "type": "integer",
+                    "displayAs": "number",
+                    "visible": true,
+                    "order": 1,
+                    "alignContent": "right",
+                    "numberFormat": "0"
+                  },
+                  {
+                    "fieldName": "policy_periods",
+                    "displayName": "Policy periods",
+                    "title": "Policy periods",
+                    "type": "integer",
+                    "displayAs": "number",
+                    "visible": true,
+                    "order": 2,
+                    "alignContent": "right",
+                    "numberFormat": "0,0"
+                  },
+                  {
+                    "fieldName": "annual_premium",
+                    "displayName": "Annual premium (EUR)",
+                    "title": "Annual premium (EUR)",
+                    "type": "float",
+                    "displayAs": "number",
+                    "visible": true,
+                    "order": 3,
+                    "alignContent": "right",
+                    "numberFormat": "0,0.00"
+                  },
+                  {
+                    "fieldName": "claims_cost",
+                    "displayName": "Claims cost (EUR)",
+                    "title": "Claims cost (EUR)",
+                    "type": "float",
+                    "displayAs": "number",
+                    "visible": true,
+                    "order": 4,
+                    "alignContent": "right",
+                    "numberFormat": "0,0.00"
+                  },
+                  {
+                    "fieldName": "claims_count",
+                    "displayName": "Claims",
+                    "title": "Claims",
+                    "type": "integer",
+                    "displayAs": "number",
+                    "visible": true,
+                    "order": 5,
+                    "alignContent": "right",
+                    "numberFormat": "0,0"
+                  },
+                  {
+                    "fieldName": "claims_ratio",
+                    "displayName": "Claims ratio",
+                    "title": "Claims ratio",
+                    "type": "float",
+                    "displayAs": "number",
+                    "visible": true,
+                    "order": 6,
+                    "alignContent": "right",
+                    "numberFormat": "0.0%"
+                  },
+                  {
+                    "fieldName": "claim_frequency",
+                    "displayName": "Frequency",
+                    "title": "Frequency",
+                    "type": "float",
+                    "displayAs": "number",
+                    "visible": true,
+                    "order": 7,
+                    "alignContent": "right",
+                    "numberFormat": "0.000"
+                  },
+                  {
+                    "fieldName": "claim_severity",
+                    "displayName": "Severity (EUR)",
+                    "title": "Severity (EUR)",
+                    "type": "float",
+                    "displayAs": "number",
+                    "visible": true,
+                    "order": 8,
+                    "alignContent": "right",
+                    "numberFormat": "0,0.00"
+                  }
+                ]
+              },
+              "invisibleColumns": [],
+              "allowHTMLByDefault": false,
+              "itemsPerPage": 50,
+              "condensed": true,
+              "withRowNumber": false,
+              "frame": {
+                "showTitle": true,
+                "title": "Headline population by maturity",
+                "showDescription": true,
+                "description": "Immature 2018 figures are shown for completeness and are not comparable with mature ones."
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 8,
+            "width": 6,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "overview_sensitivity_note",
+            "multilineTextboxSpec": {
+              "lines": [
+                "### Population sensitivities\n",
+                "The headline excludes the two zero-exposure groups (lapsed at renewal, lapsed before the period began). Their premium and cost are never deleted: each alternative population is shown here. Groups with fewer than 10 contracts, and the complementary groups that could reveal them, are **suppressed in Gold**: they show as empty (NULL) with status `suppressed`, never as 0, and the dashboard does not recompute them.\n"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 11,
+            "width": 6,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "sensitivity_table",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "metric_sensitivity",
+                  "fields": [
+                    {
+                      "name": "period_scope",
+                      "expression": "`period_scope`"
+                    },
+                    {
+                      "name": "population",
+                      "expression": "`population`"
+                    },
+                    {
+                      "name": "excludes",
+                      "expression": "`excludes`"
+                    },
+                    {
+                      "name": "publication_status",
+                      "expression": "`publication_status`"
+                    },
+                    {
+                      "name": "periods",
+                      "expression": "`periods`"
+                    },
+                    {
+                      "name": "annual_premium",
+                      "expression": "`annual_premium`"
+                    },
+                    {
+                      "name": "claims_cost",
+                      "expression": "`claims_cost`"
+                    },
+                    {
+                      "name": "claims_ratio",
+                      "expression": "`claims_ratio`"
+                    },
+                    {
+                      "name": "claim_frequency",
+                      "expression": "`claim_frequency`"
+                    },
+                    {
+                      "name": "claim_severity",
+                      "expression": "`claim_severity`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 1,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "period_scope",
+                    "displayName": "Scope",
+                    "title": "Scope",
+                    "type": "string",
+                    "displayAs": "string",
+                    "visible": true,
+                    "order": 0,
+                    "alignContent": "left"
+                  },
+                  {
+                    "fieldName": "population",
+                    "displayName": "Population",
+                    "title": "Population",
+                    "type": "string",
+                    "displayAs": "string",
+                    "visible": true,
+                    "order": 1,
+                    "alignContent": "left"
+                  },
+                  {
+                    "fieldName": "excludes",
+                    "displayName": "Excludes",
+                    "title": "Excludes",
+                    "type": "string",
+                    "displayAs": "string",
+                    "visible": true,
+                    "order": 2,
+                    "alignContent": "left"
+                  },
+                  {
+                    "fieldName": "publication_status",
+                    "displayName": "Status",
+                    "title": "Status",
+                    "type": "string",
+                    "displayAs": "string",
+                    "visible": true,
+                    "order": 3,
+                    "alignContent": "left"
+                  },
+                  {
+                    "fieldName": "periods",
+                    "displayName": "Policy periods",
+                    "title": "Policy periods",
+                    "type": "integer",
+                    "displayAs": "number",
+                    "visible": true,
+                    "order": 4,
+                    "alignContent": "right",
+                    "numberFormat": "0,0"
+                  },
+                  {
+                    "fieldName": "annual_premium",
+                    "displayName": "Annual premium (EUR)",
+                    "title": "Annual premium (EUR)",
+                    "type": "float",
+                    "displayAs": "number",
+                    "visible": true,
+                    "order": 5,
+                    "alignContent": "right",
+                    "numberFormat": "0,0.00"
+                  },
+                  {
+                    "fieldName": "claims_cost",
+                    "displayName": "Claims cost (EUR)",
+                    "title": "Claims cost (EUR)",
+                    "type": "float",
+                    "displayAs": "number",
+                    "visible": true,
+                    "order": 6,
+                    "alignContent": "right",
+                    "numberFormat": "0,0.00"
+                  },
+                  {
+                    "fieldName": "claims_ratio",
+                    "displayName": "Claims ratio",
+                    "title": "Claims ratio",
+                    "type": "float",
+                    "displayAs": "number",
+                    "visible": true,
+                    "order": 7,
+                    "alignContent": "right",
+                    "numberFormat": "0.0%"
+                  },
+                  {
+                    "fieldName": "claim_frequency",
+                    "displayName": "Frequency",
+                    "title": "Frequency",
+                    "type": "float",
+                    "displayAs": "number",
+                    "visible": true,
+                    "order": 8,
+                    "alignContent": "right",
+                    "numberFormat": "0.000"
+                  },
+                  {
+                    "fieldName": "claim_severity",
+                    "displayName": "Severity (EUR)",
+                    "title": "Severity (EUR)",
+                    "type": "float",
+                    "displayAs": "number",
+                    "visible": true,
+                    "order": 9,
+                    "alignContent": "right",
+                    "numberFormat": "0,0.00"
+                  }
+                ]
+              },
+              "invisibleColumns": [],
+              "allowHTMLByDefault": false,
+              "itemsPerPage": 50,
+              "condensed": true,
+              "withRowNumber": false,
+              "frame": {
+                "showTitle": true,
+                "title": "Claims ratio, frequency and severity by population",
+                "showDescription": true,
+                "description": "Scope 'all' mixes in immature 2018 periods and understates claims."
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 13,
+            "width": 6,
+            "height": 6
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS"
+    },
+    {
+      "name": "monthly",
+      "displayName": "Monthly performance",
+      "layout": [
+        {
+          "widget": {
+            "name": "monthly_header",
+            "multilineTextboxSpec": {
+              "lines": [
+                "# Monthly performance\n",
+                "One point per renewal month, Headline population (zero-exposure periods excluded). **Immature periods (2018 renewals, grey) have incomplete claims development**: their claims cost is payments plus reserves at the 2019 extract and is still growing. They are never included in the mature headline KPIs.\n"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 6,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "monthly_date_filter",
+            "queries": [
+              {
+                "name": "monthly_performance_renewal_month",
+                "query": {
+                  "datasetName": "monthly_performance",
+                  "fields": [
+                    {
+                      "name": "renewal_month_start",
+                      "expression": "`renewal_month_start`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-date-range-picker",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "renewal_month_start",
+                    "displayName": "Renewal month",
+                    "queryName": "monthly_performance_renewal_month"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Renewal month"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 2,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "monthly_premium",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "monthly_performance",
+                  "fields": [
+                    {
+                      "name": "renewal_month_start",
+                      "expression": "`renewal_month_start`"
+                    },
+                    {
+                      "name": "headline_annual_premium",
+                      "expression": "`headline_annual_premium`"
+                    },
+                    {
+                      "name": "maturity",
+                      "expression": "`maturity`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "renewal_month_start",
+                  "displayName": "Renewal month",
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "fieldName": "headline_annual_premium",
+                  "displayName": "Annual premium (EUR)",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "EUR",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 2
+                    }
+                  }
+                },
+                "color": {
+                  "fieldName": "maturity",
+                  "displayName": "Maturity",
+                  "scale": {
+                    "type": "categorical",
+                    "mappings": [
+                      {
+                        "value": "mature",
+                        "color": "#1F6FB2"
+                      },
+                      {
+                        "value": "immature",
+                        "color": "#9E9E9E"
+                      }
+                    ]
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Annual premium by renewal month",
+                "showDescription": true,
+                "description": "Headline population, by renewal month. Grey = immature (2018)."
+              },
+              "mark": {
+                "layout": "group"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 3,
+            "width": 3,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "monthly_cost",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "monthly_performance",
+                  "fields": [
+                    {
+                      "name": "renewal_month_start",
+                      "expression": "`renewal_month_start`"
+                    },
+                    {
+                      "name": "headline_claims_cost",
+                      "expression": "`headline_claims_cost`"
+                    },
+                    {
+                      "name": "maturity",
+                      "expression": "`maturity`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "renewal_month_start",
+                  "displayName": "Renewal month",
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "fieldName": "headline_claims_cost",
+                  "displayName": "Claims cost (EUR)",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "EUR",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 2
+                    }
+                  }
+                },
+                "color": {
+                  "fieldName": "maturity",
+                  "displayName": "Maturity",
+                  "scale": {
+                    "type": "categorical",
+                    "mappings": [
+                      {
+                        "value": "mature",
+                        "color": "#1F6FB2"
+                      },
+                      {
+                        "value": "immature",
+                        "color": "#9E9E9E"
+                      }
+                    ]
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Claims cost by renewal month",
+                "showDescription": true,
+                "description": "Headline population, by renewal month. Grey = immature (2018). Recent months are still developing."
+              },
+              "mark": {
+                "layout": "group"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 3,
+            "width": 3,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "monthly_ratio",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "monthly_performance",
+                  "fields": [
+                    {
+                      "name": "renewal_month_start",
+                      "expression": "`renewal_month_start`"
+                    },
+                    {
+                      "name": "headline_claims_ratio",
+                      "expression": "`headline_claims_ratio`"
+                    },
+                    {
+                      "name": "maturity",
+                      "expression": "`maturity`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "renewal_month_start",
+                  "displayName": "Renewal month",
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "fieldName": "headline_claims_ratio",
+                  "displayName": "Claims ratio",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 1
+                    }
+                  }
+                },
+                "color": {
+                  "fieldName": "maturity",
+                  "displayName": "Maturity",
+                  "scale": {
+                    "type": "categorical",
+                    "mappings": [
+                      {
+                        "value": "mature",
+                        "color": "#1F6FB2"
+                      },
+                      {
+                        "value": "immature",
+                        "color": "#9E9E9E"
+                      }
+                    ]
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Claims ratio",
+                "showDescription": true,
+                "description": "Claims cost / annual premium. Headline population, by renewal month. Grey = immature (2018)."
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 8,
+            "width": 2,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "monthly_frequency",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "monthly_performance",
+                  "fields": [
+                    {
+                      "name": "renewal_month_start",
+                      "expression": "`renewal_month_start`"
+                    },
+                    {
+                      "name": "headline_claim_frequency",
+                      "expression": "`headline_claim_frequency`"
+                    },
+                    {
+                      "name": "maturity",
+                      "expression": "`maturity`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "renewal_month_start",
+                  "displayName": "Renewal month",
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "fieldName": "headline_claim_frequency",
+                  "displayName": "Claims per exposure-year",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "none",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 3
+                    }
+                  }
+                },
+                "color": {
+                  "fieldName": "maturity",
+                  "displayName": "Maturity",
+                  "scale": {
+                    "type": "categorical",
+                    "mappings": [
+                      {
+                        "value": "mature",
+                        "color": "#1F6FB2"
+                      },
+                      {
+                        "value": "immature",
+                        "color": "#9E9E9E"
+                      }
+                    ]
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Claim frequency",
+                "showDescription": true,
+                "description": "Claims / exposure-years. Headline population, by renewal month. Grey = immature (2018)."
+              }
+            }
+          },
+          "position": {
+            "x": 2,
+            "y": 8,
+            "width": 2,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "monthly_severity",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "monthly_performance",
+                  "fields": [
+                    {
+                      "name": "renewal_month_start",
+                      "expression": "`renewal_month_start`"
+                    },
+                    {
+                      "name": "headline_claim_severity",
+                      "expression": "`headline_claim_severity`"
+                    },
+                    {
+                      "name": "maturity",
+                      "expression": "`maturity`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "renewal_month_start",
+                  "displayName": "Renewal month",
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "fieldName": "headline_claim_severity",
+                  "displayName": "EUR per claim",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "EUR",
+                    "abbreviation": "none",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 2
+                    }
+                  }
+                },
+                "color": {
+                  "fieldName": "maturity",
+                  "displayName": "Maturity",
+                  "scale": {
+                    "type": "categorical",
+                    "mappings": [
+                      {
+                        "value": "mature",
+                        "color": "#1F6FB2"
+                      },
+                      {
+                        "value": "immature",
+                        "color": "#9E9E9E"
+                      }
+                    ]
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Claim severity",
+                "showDescription": true,
+                "description": "Claims cost / claims. Headline population, by renewal month. Grey = immature (2018)."
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 8,
+            "width": 2,
+            "height": 5
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS"
+    },
+    {
+      "name": "segments",
+      "displayName": "Segment analysis",
+      "layout": [
+        {
+          "widget": {
+            "name": "segment_header",
+            "multilineTextboxSpec": {
+              "lines": [
+                "# Segment analysis\n",
+                "Segments available in Gold: **risk type, area, channel, age band** (no other dimension is published). **Retention** = periods in force / periods offered, the definition of the monthly lapse/retention mart, from the same segment row. In-period lapse is not published by segment. Groups with fewer than 10 contracts, and the complementary groups that could reveal them, are **suppressed in Gold**: they show as empty (NULL) with status `suppressed`, never as 0, and the dashboard does not recompute them. **Immature periods (2018 renewals, grey) have incomplete claims development**: their claims cost is payments plus reserves at the 2019 extract and is still growing. They are never included in the mature headline KPIs.\n"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 6,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "segment_type_filter",
+            "queries": [
+              {
+                "name": "segment_performance_segment_type",
+                "query": {
+                  "datasetName": "segment_performance",
+                  "fields": [
+                    {
+                      "name": "segment_type",
+                      "expression": "`segment_type`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-single-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "segment_type",
+                    "displayName": "Segment",
+                    "queryName": "segment_performance_segment_type"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Segment"
+              },
+              "selection": {
+                "defaultSelection": {
+                  "values": {
+                    "dataType": "STRING",
+                    "values": [
+                      {
+                        "value": "risk_type"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 3,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "segment_maturity_filter",
+            "queries": [
+              {
+                "name": "segment_performance_maturity",
+                "query": {
+                  "datasetName": "segment_performance",
+                  "fields": [
+                    {
+                      "name": "maturity",
+                      "expression": "`maturity`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-single-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "maturity",
+                    "displayName": "Maturity",
+                    "queryName": "segment_performance_maturity"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Maturity"
+              },
+              "selection": {
+                "defaultSelection": {
+                  "values": {
+                    "dataType": "STRING",
+                    "values": [
+                      {
+                        "value": "mature"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 2,
+            "width": 3,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "segment_ratio",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "segment_performance",
+                  "fields": [
+                    {
+                      "name": "segment_value",
+                      "expression": "`segment_value`"
+                    },
+                    {
+                      "name": "headline_claims_ratio",
+                      "expression": "`headline_claims_ratio`"
+                    },
+                    {
+                      "name": "maturity",
+                      "expression": "`maturity`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "segment_value",
+                  "displayName": "Segment",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "headline_claims_ratio",
+                  "displayName": "Claims ratio",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 1
+                    }
+                  }
+                },
+                "color": {
+                  "fieldName": "maturity",
+                  "displayName": "Maturity",
+                  "scale": {
+                    "type": "categorical",
+                    "mappings": [
+                      {
+                        "value": "mature",
+                        "color": "#1F6FB2"
+                      },
+                      {
+                        "value": "immature",
+                        "color": "#9E9E9E"
+                      }
+                    ]
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Claims ratio by segment",
+                "showDescription": true,
+                "description": "Claims cost / annual premium. Headline population. Pick the segment and maturity above. Grey = immature (2018)."
+              },
+              "mark": {
+                "layout": "group"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 3,
+            "width": 3,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "segment_frequency",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "segment_performance",
+                  "fields": [
+                    {
+                      "name": "segment_value",
+                      "expression": "`segment_value`"
+                    },
+                    {
+                      "name": "headline_claim_frequency",
+                      "expression": "`headline_claim_frequency`"
+                    },
+                    {
+                      "name": "maturity",
+                      "expression": "`maturity`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "segment_value",
+                  "displayName": "Segment",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "headline_claim_frequency",
+                  "displayName": "Claims per exposure-year",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "none",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 3
+                    }
+                  }
+                },
+                "color": {
+                  "fieldName": "maturity",
+                  "displayName": "Maturity",
+                  "scale": {
+                    "type": "categorical",
+                    "mappings": [
+                      {
+                        "value": "mature",
+                        "color": "#1F6FB2"
+                      },
+                      {
+                        "value": "immature",
+                        "color": "#9E9E9E"
+                      }
+                    ]
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Claim frequency by segment",
+                "showDescription": true,
+                "description": "Claims / exposure-years. Headline population. Pick the segment and maturity above. Grey = immature (2018)."
+              },
+              "mark": {
+                "layout": "group"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 3,
+            "width": 3,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "segment_severity",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "segment_performance",
+                  "fields": [
+                    {
+                      "name": "segment_value",
+                      "expression": "`segment_value`"
+                    },
+                    {
+                      "name": "headline_claim_severity",
+                      "expression": "`headline_claim_severity`"
+                    },
+                    {
+                      "name": "maturity",
+                      "expression": "`maturity`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "segment_value",
+                  "displayName": "Segment",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "headline_claim_severity",
+                  "displayName": "EUR per claim",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "EUR",
+                    "abbreviation": "none",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 2
+                    }
+                  }
+                },
+                "color": {
+                  "fieldName": "maturity",
+                  "displayName": "Maturity",
+                  "scale": {
+                    "type": "categorical",
+                    "mappings": [
+                      {
+                        "value": "mature",
+                        "color": "#1F6FB2"
+                      },
+                      {
+                        "value": "immature",
+                        "color": "#9E9E9E"
+                      }
+                    ]
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Claim severity by segment",
+                "showDescription": true,
+                "description": "Claims cost / claims. Headline population. Pick the segment and maturity above. Grey = immature (2018)."
+              },
+              "mark": {
+                "layout": "group"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 8,
+            "width": 3,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "segment_retention",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "segment_performance",
+                  "fields": [
+                    {
+                      "name": "segment_value",
+                      "expression": "`segment_value`"
+                    },
+                    {
+                      "name": "retention_rate",
+                      "expression": "`retention_rate`"
+                    },
+                    {
+                      "name": "maturity",
+                      "expression": "`maturity`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "segment_value",
+                  "displayName": "Segment",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "retention_rate",
+                  "displayName": "Retention",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 1
+                    }
+                  }
+                },
+                "color": {
+                  "fieldName": "maturity",
+                  "displayName": "Maturity",
+                  "scale": {
+                    "type": "categorical",
+                    "mappings": [
+                      {
+                        "value": "mature",
+                        "color": "#1F6FB2"
+                      },
+                      {
+                        "value": "immature",
+                        "color": "#9E9E9E"
+                      }
+                    ]
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Retention by segment",
+                "showDescription": true,
+                "description": "Periods in force / periods offered (not lapsed at or before the period start). Headline population. Pick the segment and maturity above. Grey = immature (2018)."
+              },
+              "mark": {
+                "layout": "group"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 8,
+            "width": 3,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "segment_table",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "segment_performance",
+                  "fields": [
+                    {
+                      "name": "segment_type",
+                      "expression": "`segment_type`"
+                    },
+                    {
+                      "name": "segment_value",
+                      "expression": "`segment_value`"
+                    },
+                    {
+                      "name": "maturity",
+                      "expression": "`maturity`"
+                    },
+                    {
+                      "name": "publication_status",
+                      "expression": "`publication_status`"
+                    },
+                    {
+                      "name": "headline_contracts",
+                      "expression": "`headline_contracts`"
+                    },
+                    {
+                      "name": "headline_periods",
+                      "expression": "`headline_periods`"
+                    },
+                    {
+                      "name": "headline_annual_premium",
+                      "expression": "`headline_annual_premium`"
+                    },
+                    {
+                      "name": "headline_claims_cost",
+                      "expression": "`headline_claims_cost`"
+                    },
+                    {
+                      "name": "headline_claims_ratio",
+                      "expression": "`headline_claims_ratio`"
+                    },
+                    {
+                      "name": "headline_claim_frequency",
+                      "expression": "`headline_claim_frequency`"
+                    },
+                    {
+                      "name": "headline_claim_severity",
+                      "expression": "`headline_claim_severity`"
+                    },
+                    {
+                      "name": "periods_offered",
+                      "expression": "`periods_offered`"
+                    },
+                    {
+                      "name": "retention_rate",
+                      "expression": "`retention_rate`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 1,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "segment_type",
+                    "displayName": "Segment",
+                    "title": "Segment",
+                    "type": "string",
+                    "displayAs": "string",
+                    "visible": true,
+                    "order": 0,
+                    "alignContent": "left"
+                  },
+                  {
+                    "fieldName": "segment_value",
+                    "displayName": "Value",
+                    "title": "Value",
+                    "type": "string",
+                    "displayAs": "string",
+                    "visible": true,
+                    "order": 1,
+                    "alignContent": "left"
+                  },
+                  {
+                    "fieldName": "maturity",
+                    "displayName": "Maturity",
+                    "title": "Maturity",
+                    "type": "string",
+                    "displayAs": "string",
+                    "visible": true,
+                    "order": 2,
+                    "alignContent": "left"
+                  },
+                  {
+                    "fieldName": "publication_status",
+                    "displayName": "Status",
+                    "title": "Status",
+                    "type": "string",
+                    "displayAs": "string",
+                    "visible": true,
+                    "order": 3,
+                    "alignContent": "left"
+                  },
+                  {
+                    "fieldName": "headline_contracts",
+                    "displayName": "Contracts",
+                    "title": "Contracts",
+                    "type": "integer",
+                    "displayAs": "number",
+                    "visible": true,
+                    "order": 4,
+                    "alignContent": "right",
+                    "numberFormat": "0,0"
+                  },
+                  {
+                    "fieldName": "headline_periods",
+                    "displayName": "Policy periods",
+                    "title": "Policy periods",
+                    "type": "integer",
+                    "displayAs": "number",
+                    "visible": true,
+                    "order": 5,
+                    "alignContent": "right",
+                    "numberFormat": "0,0"
+                  },
+                  {
+                    "fieldName": "headline_annual_premium",
+                    "displayName": "Annual premium (EUR)",
+                    "title": "Annual premium (EUR)",
+                    "type": "float",
+                    "displayAs": "number",
+                    "visible": true,
+                    "order": 6,
+                    "alignContent": "right",
+                    "numberFormat": "0,0.00"
+                  },
+                  {
+                    "fieldName": "headline_claims_cost",
+                    "displayName": "Claims cost (EUR)",
+                    "title": "Claims cost (EUR)",
+                    "type": "float",
+                    "displayAs": "number",
+                    "visible": true,
+                    "order": 7,
+                    "alignContent": "right",
+                    "numberFormat": "0,0.00"
+                  },
+                  {
+                    "fieldName": "headline_claims_ratio",
+                    "displayName": "Claims ratio",
+                    "title": "Claims ratio",
+                    "type": "float",
+                    "displayAs": "number",
+                    "visible": true,
+                    "order": 8,
+                    "alignContent": "right",
+                    "numberFormat": "0.0%"
+                  },
+                  {
+                    "fieldName": "headline_claim_frequency",
+                    "displayName": "Frequency",
+                    "title": "Frequency",
+                    "type": "float",
+                    "displayAs": "number",
+                    "visible": true,
+                    "order": 9,
+                    "alignContent": "right",
+                    "numberFormat": "0.000"
+                  },
+                  {
+                    "fieldName": "headline_claim_severity",
+                    "displayName": "Severity (EUR)",
+                    "title": "Severity (EUR)",
+                    "type": "float",
+                    "displayAs": "number",
+                    "visible": true,
+                    "order": 10,
+                    "alignContent": "right",
+                    "numberFormat": "0,0.00"
+                  },
+                  {
+                    "fieldName": "periods_offered",
+                    "displayName": "Periods offered",
+                    "title": "Periods offered",
+                    "type": "integer",
+                    "displayAs": "number",
+                    "visible": true,
+                    "order": 11,
+                    "alignContent": "right",
+                    "numberFormat": "0,0"
+                  },
+                  {
+                    "fieldName": "retention_rate",
+                    "displayName": "Retention",
+                    "title": "Retention",
+                    "type": "float",
+                    "displayAs": "number",
+                    "visible": true,
+                    "order": 12,
+                    "alignContent": "right",
+                    "numberFormat": "0.0%"
+                  }
+                ]
+              },
+              "invisibleColumns": [],
+              "allowHTMLByDefault": false,
+              "itemsPerPage": 50,
+              "condensed": true,
+              "withRowNumber": false,
+              "frame": {
+                "showTitle": true,
+                "title": "Segment detail",
+                "showDescription": true,
+                "description": "Published segment rows; suppressed values stay empty."
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 13,
+            "width": 6,
+            "height": 6
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS"
+    },
+    {
+      "name": "lapse_retention",
+      "displayName": "Lapse and retention",
+      "layout": [
+        {
+          "widget": {
+            "name": "lapse_header",
+            "multilineTextboxSpec": {
+              "lines": [
+                "# Lapse and retention\n",
+                "**Retention rate** = periods in force / periods offered, where *offered* is every policy period due at that renewal month and *in force* excludes periods lapsed at renewal or before the period began. **In-period lapse rate** = periods lapsed during the period / periods in force. Months where the lapse split covers fewer than 10 contracts (or would reveal one) are suppressed and left empty. Grey = immature (2018): lapses after 2018-12-31 are not yet observed, so the in-period lapse rate of 2018 renewals is incomplete.\n"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 6,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "lapse_date_filter",
+            "queries": [
+              {
+                "name": "lapse_retention_monthly_renewal_month",
+                "query": {
+                  "datasetName": "lapse_retention_monthly",
+                  "fields": [
+                    {
+                      "name": "renewal_month_start",
+                      "expression": "`renewal_month_start`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-date-range-picker",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "renewal_month_start",
+                    "displayName": "Renewal month",
+                    "queryName": "lapse_retention_monthly_renewal_month"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Renewal month"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 3,
+            "width": 2,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "lapse_retention",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "lapse_retention_monthly",
+                  "fields": [
+                    {
+                      "name": "renewal_month_start",
+                      "expression": "`renewal_month_start`"
+                    },
+                    {
+                      "name": "retention_rate",
+                      "expression": "`retention_rate`"
+                    },
+                    {
+                      "name": "maturity",
+                      "expression": "`maturity`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "renewal_month_start",
+                  "displayName": "Renewal month",
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "fieldName": "retention_rate",
+                  "displayName": "Retention rate",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 1
+                    }
+                  }
+                },
+                "color": {
+                  "fieldName": "maturity",
+                  "displayName": "Maturity",
+                  "scale": {
+                    "type": "categorical",
+                    "mappings": [
+                      {
+                        "value": "mature",
+                        "color": "#1F6FB2"
+                      },
+                      {
+                        "value": "immature",
+                        "color": "#9E9E9E"
+                      }
+                    ]
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Retention rate by renewal month",
+                "showDescription": true,
+                "description": "Periods in force / periods offered."
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 4,
+            "width": 3,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "lapse_in_period",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "lapse_retention_monthly",
+                  "fields": [
+                    {
+                      "name": "renewal_month_start",
+                      "expression": "`renewal_month_start`"
+                    },
+                    {
+                      "name": "in_period_lapse_rate",
+                      "expression": "`in_period_lapse_rate`"
+                    },
+                    {
+                      "name": "maturity",
+                      "expression": "`maturity`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "renewal_month_start",
+                  "displayName": "Renewal month",
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "fieldName": "in_period_lapse_rate",
+                  "displayName": "In-period lapse rate",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 1
+                    }
+                  }
+                },
+                "color": {
+                  "fieldName": "maturity",
+                  "displayName": "Maturity",
+                  "scale": {
+                    "type": "categorical",
+                    "mappings": [
+                      {
+                        "value": "mature",
+                        "color": "#1F6FB2"
+                      },
+                      {
+                        "value": "immature",
+                        "color": "#9E9E9E"
+                      }
+                    ]
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "In-period lapse rate by renewal month",
+                "showDescription": true,
+                "description": "Periods lapsed during the period / periods in force. Gaps = suppressed months."
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 4,
+            "width": 3,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "lapse_table",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "lapse_retention_monthly",
+                  "fields": [
+                    {
+                      "name": "renewal_month_start",
+                      "expression": "`renewal_month_start`"
+                    },
+                    {
+                      "name": "maturity",
+                      "expression": "`maturity`"
+                    },
+                    {
+                      "name": "periods_offered",
+                      "expression": "`periods_offered`"
+                    },
+                    {
+                      "name": "periods_in_force",
+                      "expression": "`periods_in_force`"
+                    },
+                    {
+                      "name": "periods_not_in_force",
+                      "expression": "`periods_not_in_force`"
+                    },
+                    {
+                      "name": "retention_rate",
+                      "expression": "`retention_rate`"
+                    },
+                    {
+                      "name": "in_period_lapse_rate",
+                      "expression": "`in_period_lapse_rate`"
+                    },
+                    {
+                      "name": "lapse_split_status",
+                      "expression": "`lapse_split_status`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 1,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "renewal_month_start",
+                    "displayName": "Renewal month",
+                    "title": "Renewal month",
+                    "type": "date",
+                    "displayAs": "datetime",
+                    "visible": true,
+                    "order": 0,
+                    "alignContent": "right",
+                    "dateTimeFormat": "YYYY-MM"
+                  },
+                  {
+                    "fieldName": "maturity",
+                    "displayName": "Maturity",
+                    "title": "Maturity",
+                    "type": "string",
+                    "displayAs": "string",
+                    "visible": true,
+                    "order": 1,
+                    "alignContent": "left"
+                  },
+                  {
+                    "fieldName": "periods_offered",
+                    "displayName": "Periods offered",
+                    "title": "Periods offered",
+                    "type": "integer",
+                    "displayAs": "number",
+                    "visible": true,
+                    "order": 2,
+                    "alignContent": "right",
+                    "numberFormat": "0,0"
+                  },
+                  {
+                    "fieldName": "periods_in_force",
+                    "displayName": "In force",
+                    "title": "In force",
+                    "type": "integer",
+                    "displayAs": "number",
+                    "visible": true,
+                    "order": 3,
+                    "alignContent": "right",
+                    "numberFormat": "0,0"
+                  },
+                  {
+                    "fieldName": "periods_not_in_force",
+                    "displayName": "Not in force",
+                    "title": "Not in force",
+                    "type": "integer",
+                    "displayAs": "number",
+                    "visible": true,
+                    "order": 4,
+                    "alignContent": "right",
+                    "numberFormat": "0,0"
+                  },
+                  {
+                    "fieldName": "retention_rate",
+                    "displayName": "Retention",
+                    "title": "Retention",
+                    "type": "float",
+                    "displayAs": "number",
+                    "visible": true,
+                    "order": 5,
+                    "alignContent": "right",
+                    "numberFormat": "0.0%"
+                  },
+                  {
+                    "fieldName": "in_period_lapse_rate",
+                    "displayName": "In-period lapse",
+                    "title": "In-period lapse",
+                    "type": "float",
+                    "displayAs": "number",
+                    "visible": true,
+                    "order": 6,
+                    "alignContent": "right",
+                    "numberFormat": "0.0%"
+                  },
+                  {
+                    "fieldName": "lapse_split_status",
+                    "displayName": "Lapse split",
+                    "title": "Lapse split",
+                    "type": "string",
+                    "displayAs": "string",
+                    "visible": true,
+                    "order": 7,
+                    "alignContent": "left"
+                  }
+                ]
+              },
+              "invisibleColumns": [],
+              "allowHTMLByDefault": false,
+              "itemsPerPage": 50,
+              "condensed": true,
+              "withRowNumber": false,
+              "frame": {
+                "showTitle": true,
+                "title": "Lapse and retention detail",
+                "showDescription": true,
+                "description": "Suppressed lapse splits are empty, not zero."
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 9,
+            "width": 6,
+            "height": 7
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS"
+    }
+  ]
+}

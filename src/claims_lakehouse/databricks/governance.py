@@ -142,7 +142,11 @@ _NOQA = re.compile(r"[ \t]*-- noqa\b[^\n]*")
 def _cli(cli: str, profile: str, *args: str) -> dict:
     # Fixed argument list to the user's own Databricks CLI, no shell.
     r = subprocess.run(  # noqa: S603
-        [cli, *args, "-p", profile, "-o", "json"], capture_output=True, text=True, check=False
+        [cli, *args, "-p", profile, "-o", "json"],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",  # the CLI writes UTF-8; never the Windows code page
+        check=False,
     )
     if r.returncode != 0:
         raise GovernanceError(r.stderr.strip()[:500])

@@ -67,6 +67,12 @@ variables:
     default: restricted
   gold_schema:
     default: gold
+  warehouse_id:
+    description: >-
+      SQL warehouse that runs the dashboard queries (step 13), looked up by name so no
+      warehouse ID is stored in the repository.
+    lookup:
+      warehouse: Serverless Starter Warehouse
   environment_version:
     description: >-
       Serverless environment version. 5 is the latest listed in the serverless release
