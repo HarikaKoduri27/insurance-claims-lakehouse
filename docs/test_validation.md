@@ -1,0 +1,84 @@
+# Test validation
+
+Two test environments, with different purposes. Neither is a Databricks run.
+
+| | GitHub Actions CI | Docker, real data mounted |
+|---|---|---|
+| Where | `ubuntu-latest` runner, on every push to `main` | The pinned [Docker image](../Dockerfile) on a laptop |
+| Data | Synthetic fixtures only (`tests/fixtures/synthetic/`) | Synthetic fixtures **and** the downloaded source data, SHA-256 verified |
+| Real-data tests | **Skipped** (26 tests, reason "real data not downloaded") | **Run** (all 26) |
+| Spark / Delta tests | Run, mandatory (`REQUIRE_SPARK=1`) | Run, mandatory (`REQUIRE_SPARK=1`) |
+| When | Automatically | Manually, at the end of a step |
+
+The raw data is never committed and is not available to CI
+([privacy review](data_privacy_review.md), [DD-018](design_decisions.md#dd-018--where-spark-runs-ci-and-docker-not-the-windows-host)),
+so CI cannot validate real-data behaviour. That is what the Docker run is for.
+
+## Latest full Docker run (end of step 9)
+
+| Item | Value |
+|---|---|
+| Date | 2026-12-17 (suite start 21:07 UTC) |
+| Code | Commit `9d31541`. The image was built from the working tree, which differed from the later commit `0dffce3` only in `README.md` and `docs/interview_notes.md`, so the code tested is identical to `0dffce3` |
+| Image | `claims-lakehouse`: Python 3.12, Java 17, PySpark 4.3.0, delta-spark 4.5.0, scikit-learn 1.10.0, MLflow 3.18.2; Docker Desktop with 8 GB memory |
+| Data | `data/` bind-mounted from the host (downloaded and verified by `scripts/download_data.py`), not copied into the image (`.dockerignore` excludes `data/`) |
+| Runtime | **59 min 58 s** (3,598.38 s) |
+| Result | **267 passed, 0 failed, 0 skipped**, 0 errors |
+| Warnings | 14, all from third-party libraries (below); none from project code |
+
+Exact commands, from Git Bash on Windows in the repository root:
+
+```bash
+docker build -q -t claims-lakehouse .
+W=$(pwd -W)
+MSYS_NO_PATHCONV=1 docker run --rm -v "$W/data:/app/data" claims-lakehouse \
+  pytest -q -rs -p no:cacheprovider --junitxml=data/evidence/pytest-docker.xml
+```
+
+The equivalent in PowerShell:
+
+```powershell
+docker build -q -t claims-lakehouse .
+docker run --rm -v "${PWD}/data:/app/data" claims-lakehouse pytest -q -rs -p no:cacheprovider --junitxml=data/evidence/pytest-docker.xml
+```
+
+`-p no:cacheprovider` stops pytest writing a cache into the image's working directory.
+The JUnit file is written into the mounted `data/evidence/`, which is git-ignored.
+
+### Real-data tests that ran
+
+All 26 tests marked `realdata` ran; none were skipped. The JUnit file lists them:
+
+| File | Tests | What they check on the real data |
+|---|---|---|
+| `tests/test_landing_realdata.py` | 4 | Renewal-month landing, ledger, idempotent rerun |
+| `tests/test_bronze_realdata.py` | 3 | Bronze counts, quarantine, batch balance, rerun ingests nothing |
+| `tests/test_silver_realdata.py` | 6 | Silver CDC counts, DD-022 exposure, reconciliation, rerun no-op |
+| `tests/test_gold_realdata.py` | 5 | Gold rebuild, suppression and disclosure audit, rerun commits nothing |
+| `tests/test_reconcile_realdata.py` | 3 | Rebuilds the end-to-end evidence and checks it matches the committed file |
+| `tests/test_ml_realdata.py` | 5 | ML populations tie to step 8, ablation and strata, metrics vs baselines, queue suppression, registry |
+
+The other 241 tests are the same ones CI runs.
+
+### Warnings
+
+All 14 come from installed libraries, not from code in this repository:
+
+- **PySpark with pandas 3:** `FutureWarning: PySpark does not yet fully support pandas >= 3.0.0`
+  (from `pyspark/testing/utils.py` and `pyspark/sql/pandas/conversion.py`), and pandas
+  `Pandas4Warning: The copy keyword is deprecated`, raised inside `pyspark/sql/pandas/types.py`.
+- **SQLAlchemy via MLflow:** `SADeprecationWarning: The noload loader strategy is deprecated`,
+  raised inside MLflow's SQLite tracking store.
+
+## Latest CI run
+
+https://github.com/HarikaKoduri27/insurance-claims-lakehouse/actions/runs/50169294109 on
+`0dffce3`: success, **241 passed, 26 skipped** (all 26 are the real-data tests); the test step
+took 14 min 40 s. Ruff and SQLFluff run in the same job, before the tests.
+
+The separate manual workflow `realdata.yml` would download the source on a runner, but
+Mendeley returns HTTP 403 to GitHub-hosted runners, so real-data validation is done in Docker only.
+
+## What neither run covers
+
+Neither environment is Databricks. Nothing in this project has run on a Databricks workspace yet.

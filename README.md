@@ -55,7 +55,7 @@ flowchart LR
 | # | Skill | Evidence (files / features) | Status |
 |---|---|---|---|
 | 1 | SQL | Silver/Gold `.sql` transformations, star-schema DDL, claims-ratio and frequency/severity queries | In progress. **Done:** Silver in 12 SQLFluff-clean files ([`sql/silver`](sql/silver)): typing, CDC `MERGE`, SCD Type 2, window-based lagged features, reconciliation. **Gold** in 9 SQLFluff-clean files ([`sql/gold`](sql/gold)): star schema (one fact, seven dimensions incl. SCD2 contract), claims-ratio / frequency / severity / retention marts with explicit populations, cell-level suppression, cross-foot queries ([docs](docs/gold.md)) |
-| 2 | Python | Download + checksum verification, PySpark ingest, data-quality checks, ML, pytest | In progress: verified download, source profiling, env-var config, landing/replay, Bronze, Silver and Gold packages, a linear-algebra disclosure audit, the ML package, 267 tests (the 26 real-data tests need the downloaded data and run in the Docker image; all 267 passed there) |
+| 2 | Python | Download + checksum verification, PySpark ingest, data-quality checks, ML, pytest | In progress: verified download, source profiling, env-var config, landing/replay, Bronze, Silver and Gold packages, a linear-algebra disclosure audit, the ML package, 267 tests (the 26 real-data tests need the downloaded data and run in the Docker image; all 267 passed there, 0 skipped, in 59 min 58 s; [validation record](docs/test_validation.md)) |
 | 3 | AWS | Terraform S3 + least-privilege IAM, Lambda file validator, env-var config | Planned |
 | 4 | Data pipelines | Lakeflow Job with dependencies/retries/alerts, incremental replay, idempotent reruns | In progress. **Done:** renewal-month replay with idempotent batches and ledger ([`land`](src/claims_lakehouse/land)); Bronze, a checkpointed `availableNow` ingestion with three-layer idempotency ([`bronze`](src/claims_lakehouse/bronze)); **real-data Bronze Delta ingestion validated in Docker**: 7/7 real-data tests, 37 batches, 105,457 rows in Bronze + 98 in quarantine + 0 rejected = 105,555, every batch balanced, rerun ingested nothing ([evidence](docs/bronze.md#real-data-status-step-5-delta-write-validated-in-docker)); Spark/Delta tests passing in CI on synthetic fixtures (37, Bronze and Silver); **Silver** incremental CDC on the real data in Docker: 105,457 Bronze rows → 105,457 Silver rows, 0 parse errors, balanced, rerun a no-op ([evidence](docs/silver.md#real-data-results-docker)); **Gold** rebuilt from Silver with hash-guarded MERGEs: 105,457 fact rows, rerun commits 0 inserted / updated / deleted rows in all 14 tables ([evidence](docs/gold.md#real-data-results-docker)). **Not started:** orchestration (Lakeflow Job) |
 | 5 | Databricks | Delta medallion, Unity Catalog names, Auto Loader, Asset Bundle, SQL dashboard | In progress. **Done:** Bronze, Silver and Gold Delta tables named `claims.bronze.*` / `claims.silver.*` / `claims.gold.*`, written with Delta Lake OSS (real data, in Docker) and tested in CI, including Delta `MERGE`. **Not yet deployed or tested on Databricks:** the Auto Loader entry point (written only) and Unity Catalog (not configured) |
@@ -178,6 +178,19 @@ docker run --rm claims-lakehouse pytest -q -rs                                  
 docker run --rm -v "${PWD}/data:/app/data" claims-lakehouse pytest -q -rs -m realdata   # real-data tests (data/ mounted, not copied)
 ```
 
+**Latest full validation (end of step 9).** The whole suite ran in Docker with the downloaded,
+SHA-256-verified data mounted: **267 passed, 0 failed, 0 skipped in 59 min 58 s**, including all
+26 real-data tests. The 14 warnings all come from third-party libraries (PySpark with pandas 3,
+SQLAlchemy inside MLflow), none from project code. Command:
+
+```powershell
+docker run --rm -v "${PWD}/data:/app/data" claims-lakehouse pytest -q -rs -p no:cacheprovider --junitxml=data/evidence/pytest-docker.xml
+```
+
+GitHub Actions CI is a different check: it has no access to the real data, so it runs the same
+241 synthetic and unit tests and **skips** the 26 real-data tests (latest run: 241 passed,
+26 skipped). Details: [`docs/test_validation.md`](docs/test_validation.md).
+
 ## Documentation
 
 | Document | Contents |
@@ -198,6 +211,7 @@ docker run --rm -v "${PWD}/data:/app/data" claims-lakehouse pytest -q -rs -m rea
 | [Data profile](docs/data_profile.md) | Aggregate facts about the source |
 | [Privacy review](docs/data_privacy_review.md) | Re-identification risk and handling by layer |
 | [Drift log](docs/drift_log.md) | Observed shifts in the source (DRIFT-001: the 2016→2017 frequency change, measured as mostly a composition effect) |
+| [Test validation](docs/test_validation.md) | CI vs Docker real-data runs: exact commands, runtime, results, warnings |
 | [Interview notes](docs/interview_notes.md) | How to explain each step |
 
 ## Inspiration and credits
