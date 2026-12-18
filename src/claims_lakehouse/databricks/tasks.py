@@ -5,7 +5,8 @@ STATUS: run on Databricks Free Edition on 2026-12-18 (docs/databricks_deployment
 One console script serves every task of the job in ``resources/claims_pipeline.job.yml``;
 the first argument names the stage:
 
-    preflight  landed files, landing ledger and target schemas are present (no writes)
+    preflight  landed files, landing ledger and target schemas are present, and the job
+               identity passes the exact-date column mask if one is installed (no writes)
     bronze     Auto Loader (cloudFiles, availableNow) from the landing Volume into Bronze
     silver     Bronze -> Silver (sql/silver, DD-022 exposure rules, SCD2, restricted dates)
     gold       Silver -> Gold (sql/gold, small-group suppression, disclosure audit)
@@ -157,9 +158,32 @@ def preflight(spark, settings: Settings) -> dict:
     ):
         if not spark.catalog.databaseExists(f"{settings.uc_catalog}.{schema}"):
             problems.append(f"schema {settings.uc_catalog}.{schema} does not exist")
+    mask = exact_date_mask_status(spark, settings)
+    if mask == "masked for this identity":
+        problems.append(
+            f"the job identity is not authorized by {settings.uc_catalog}.{MASK_FUNCTION}: "
+            "Silver would derive NULL ages from the masked restricted dates (docs/governance.md)"
+        )
     if problems:
         raise StageFailed("preflight failed:\n  " + "\n  ".join(problems))
-    return {"preflight": "ok", "landing_dir": str(settings.landing_dir)}
+    return {"preflight": "ok", "landing_dir": str(settings.landing_dir), "exact_date_mask": mask}
+
+
+MASK_FUNCTION = "governance.mask_exact_date"  # sql/databricks/30_column_masks.sql
+
+
+def exact_date_mask_status(spark, settings: Settings) -> str:
+    """Whether the restricted-date mask (step 12) lets this identity see exact dates.
+
+    Silver reads restricted.policyholder_dates to derive whole-year ages. Under a column
+    mask, an unauthorized run-as identity would read NULL dates and write NULL ages without
+    any error, so preflight calls the mask function itself, as the job's identity.
+    """
+    fn = f"{settings.uc_catalog}.{MASK_FUNCTION}"
+    if not spark.catalog.functionExists(fn):
+        return "not installed"
+    value = spark.sql(f"SELECT {fn}(DATE'2000-01-01') AS v").first()["v"]
+    return "authorized" if value is not None else "masked for this identity"
 
 
 def run_stage(stage: str, settings: Settings, spark) -> dict:

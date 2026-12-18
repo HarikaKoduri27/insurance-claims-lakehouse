@@ -77,9 +77,15 @@ rerun for step 11 because no pipeline code changed.
 
 ## Latest CI run
 
+https://github.com/HarikaKoduri27/insurance-claims-lakehouse/actions/runs/50364287181 on
+`d209415` (step 11, after the Databricks run): success, **277 passed, 27 skipped** (all 27 are
+the real-data tests); the test step took 14 min 18 s; Ruff and SQLFluff passed. This run
+predates step 12 and does not validate the governance code; the CI run for the step 12
+commit is recorded in the commit's GitHub Actions history.
+
+Earlier runs: step 11 before the Databricks run,
 https://github.com/HarikaKoduri27/insurance-claims-lakehouse/actions/runs/50341553267 on
-`6612466` (step 11): success, **276 passed, 27 skipped** (all 27 are the real-data tests); the
-test step took 12 min 53 s. Earlier runs: step 10,
+`6612466`, 276 passed and 27 skipped (12 min 53 s); step 10,
 https://github.com/HarikaKoduri27/insurance-claims-lakehouse/actions/runs/50338500699 on
 `9ed727b`, 241 passed and 26 skipped; and the run for the code tested in Docker,
 https://github.com/HarikaKoduri27/insurance-claims-lakehouse/actions/runs/50169294109 on
@@ -100,6 +106,17 @@ uploaded to a Unity Catalog Volume. Full evidence is in
 | Load run (`423460480567312`) | Succeeded in 9.0 min; `verify` 10/10 |
 | Counts and totals | Equal to the Docker real-data run: 105,457 Bronze / Silver / Gold fact rows, 98 quarantined, €33,318,874.23 premium, €16,186,963.79 claims cost, 41,610 claims, 14,835 zero-exposure rows |
 | Idempotent rerun (`862867516314398`) | Succeeded in 3.9 min; 0 Silver batches, 0 Gold rows changed, no Bronze commit |
+| After step 12 governance (`551628973619268`) | Succeeded in 4.9 min with the column mask in place; `preflight` confirmed the job identity is authorized; 0 Silver batches, 0 Gold rows changed, `verify` 10/10 |
 | Earlier attempts | Runs 1 to 4 failed in `bronze` on a Databricks-only bug, fixed in [DD-032](design_decisions.md#dd-032--bronze-table-checks-compare-by-value-each-deployed-wheel-gets-a-unique-version) |
 
-Not covered on Databricks: ML, the step 8 two-rebuild reconciliation, governance, dashboards.
+Not covered on Databricks: ML, the step 8 two-rebuild reconciliation, dashboards.
+
+## Step 12 governance checks
+
+Step 12 added `tests/test_databricks_governance.py` (offline, run in CI) and preflight tests
+in `tests/test_databricks_bundle.py`. They check the governance SQL and runner, not the
+workspace: every pipeline table is classified, published-only grants, no broad privileges,
+no hard-coded principals, masks on both exact-date columns, no data values in metadata,
+unsafe principals refused. In-workspace results (executed vs inspected vs enforced, and
+the fact that enforcement was only tested as the owner) are in
+[governance](governance.md#observed-results-2026-12-18).

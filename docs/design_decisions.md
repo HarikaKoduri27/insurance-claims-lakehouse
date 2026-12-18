@@ -438,8 +438,9 @@ through another aggregate or view.
 **Why.** Cell suppression by itself is known to leak through margins and other tables.
 A rank test is a precise, cheap proof for the exact-recovery case at this size.
 
-**Limits.** Interval (bounds) inference is not modelled. Access control on the internal
-row-level tables is a Unity Catalog task and is not configured.
+**Limits.** Interval (bounds) inference is not modelled. The internal row-level tables are
+classified `internal` in Unity Catalog with no grants (step 12, DD-033); no analytics
+principal exists to test that access is denied.
 
 ## DD-025 · The claim-type sample mart stays apart
 
@@ -507,8 +508,9 @@ rebuild; keeping ML outputs separate leaves them unchanged. Bands on a row-level
 would add quasi-identifiers without helping a reviewer, who can join to the fact under
 access control.
 
-**Limits.** The queue is a prioritization list, not a decision. Access control on the
-row-level tables (Unity Catalog) is not configured.
+**Limits.** The queue is a prioritization list, not a decision. Unity Catalog access
+control on row-level tables is limited to classification and no grants (DD-033); the
+score and queue tables are not deployed on Databricks (DD-031).
 
 ## DD-030 · Databricks deployment: one wheel entry point, objects created by hand, `workspace` catalog
 
@@ -577,3 +579,31 @@ tested a wrong first diagnosis (a file-access sandbox); those workarounds were r
 not kept. The Bronze task's `files_ingested` count is filled inside
 the `foreachBatch` process and reads 0 on Databricks (risk R1); Bronze idempotency there is
 shown by row counts and Delta history instead.
+
+## DD-033 · Governance: masks on the restricted dates, grants as a template in a one-user workspace
+
+**Context.** Step 12 applies Unity Catalog governance on Databricks Free Edition. The
+workspace has one user, no service principals and no account groups; Unity Catalog refuses
+grants to the workspace system groups (`UC_SYSTEM_WORKSPACE_GROUP_PERMISSION_UNSUPPORTED`).
+The job runs as the owner and must read the exact dates to derive Silver ages.
+
+**Decision.**
+
+- Column mask `governance.mask_exact_date` on `restricted.policyholder_dates.birth_date` and
+  `.licence_date`, returning the date to members of a parameterized reader group and NULL to
+  everyone else. Deployed with `admins`, the only group, which contains the job identity.
+  `preflight` fails the run if its identity would be masked.
+- Every table, schema and Volume classified with a governed tag (`claims_classification`:
+  restricted / internal / published) and commented; personal-data columns tagged
+  (`claims_personal_data` plus system `class.*` tags). The classification is tested to cover
+  every table the pipeline creates.
+- Grants as a least-privilege template (`SELECT` on the six published Gold tables only),
+  applied only when a real principal is given; the runner refuses system groups and
+  account-wide principals. In this workspace nothing is granted.
+- Evidence separates executed, inspected and enforced; enforcement is claimed only where a
+  query result showed it.
+
+**Trade-offs.** Bronze and the raw Volume keep unmasked exact dates, protected only by
+ownership; masking them would not stop the owner and would block Bronze time travel. The
+mask cannot be tested against a non-member without a second user. Admins can read and
+unmask everything. Details: [governance](governance.md).

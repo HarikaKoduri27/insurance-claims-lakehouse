@@ -1,7 +1,8 @@
 """Local checks of the Databricks Asset Bundle and the job entry point (step 11).
 
-These do NOT prove the bundle deploys or the job runs: nothing has been run in a
-Databricks workspace. They check what can be checked offline: YAML structure, task order,
+These do NOT prove the bundle deploys or the job runs; that evidence comes from the
+workspace runs recorded in docs/databricks_deployment.md. They check what can be checked
+offline, so CI keeps it from regressing: YAML structure, task order,
 parameter wiring, names shared by the bundle, the setup SQL and the code, and the
 engine-free parts of the entry point.
 """
@@ -340,16 +341,42 @@ def test_verify_stage_fails_when_a_report_is_missing(tmp_path):
 
 
 class _Catalog:
-    def __init__(self, existing: set[str]):
+    def __init__(self, existing: set[str], functions: set[str]):
         self.existing = existing
+        self.functions = functions
 
     def databaseExists(self, name: str) -> bool:  # noqa: N802 (Spark API name)
         return name in self.existing
 
+    def functionExists(self, name: str) -> bool:  # noqa: N802 (Spark API name)
+        return name in self.functions
+
+
+class _Row(dict):
+    pass
+
+
+class _Result:
+    def __init__(self, value):
+        self.value = value
+
+    def first(self):
+        return _Row(v=self.value)
+
 
 class _Spark:
-    def __init__(self, existing: set[str]):
-        self.catalog = _Catalog(existing)
+    """Fake Spark: schemas that exist, and (optionally) the exact-date mask function,
+    which returns the date to an authorized identity and NULL to anyone else."""
+
+    def __init__(self, existing: set[str], mask: str | None = None):
+        fn = {"workspace.governance.mask_exact_date"} if mask else set()
+        self.catalog = _Catalog(existing, fn)
+        self.mask = mask
+        self.queries: list[str] = []
+
+    def sql(self, query: str):
+        self.queries.append(query)
+        return _Result("2000-01-01" if self.mask == "authorized" else None)
 
 
 ALL_SCHEMAS = {f"workspace.{x}" for x in ("bronze", "silver", "restricted", "gold")}
@@ -372,7 +399,23 @@ def test_preflight_passes_with_landed_files_and_schemas(tmp_path):
     assert tasks.run_stage("preflight", _settings(tmp_path), _Spark(ALL_SCHEMAS)) == {
         "preflight": "ok",
         "landing_dir": str(tmp_path / "landing"),
+        "exact_date_mask": "not installed",
     }
+
+
+def test_preflight_passes_when_the_job_identity_is_authorized_by_the_mask(tmp_path):
+    _land(tmp_path)
+    spark = _Spark(ALL_SCHEMAS, mask="authorized")
+    out = tasks.run_stage("preflight", _settings(tmp_path), spark)
+    assert out["exact_date_mask"] == "authorized"
+    assert spark.queries == ["SELECT workspace.governance.mask_exact_date(DATE'2000-01-01') AS v"]
+
+
+def test_preflight_fails_when_the_mask_hides_dates_from_the_job_identity(tmp_path):
+    """Silver would otherwise derive NULL ages silently from masked dates."""
+    _land(tmp_path)
+    with pytest.raises(tasks.StageFailed, match="not authorized by workspace.governance"):
+        tasks.run_stage("preflight", _settings(tmp_path), _Spark(ALL_SCHEMAS, mask="denied"))
 
 
 def test_preflight_lists_every_problem(tmp_path):

@@ -1,0 +1,9 @@
+{
+  "tag_key": "claims_personal_data",
+  "description": "insurance-claims-lakehouse personal-data level of a column. exact_date: exact birth or driving-licence date (masked in the restricted table). derived_value: whole-year age, years of driving experience, or a hash computed over exact dates. band: age or experience band (Gold).",
+  "values": [
+    {"name": "exact_date"},
+    {"name": "derived_value"},
+    {"name": "band"}
+  ]
+}

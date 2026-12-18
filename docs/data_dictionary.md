@@ -28,7 +28,7 @@ dashboards.
 | `Date_start_contract` | `contract_start_date` | date | Start of the policyholder's contract (DD/MM/YYYY) | ✅ | (via tenure) | DQ: 68 rows after `Date_last_renewal` → quarantined `START_AFTER_RENEWAL` |
 | `Date_last_renewal` | `period_start_date` | date | Date of last renewal | ✅ | ⛔ date | Partition key: `renewal_year`, `renewal_month` |
 | `Date_next_renewal` | `period_end_date` | date | Date of next renewal | ✅ | ⛔ date | Always 365/366 days after start. Drives `is_mature` |
-| `Date_birth` | `birth_date` | date | Insured's date of birth | band | ✅ as `age_at_period_start` | **Personal data.** Exact value only in Bronze and `restricted.policyholder_dates` (Unity Catalog mask planned, not configured). Silver `policy_period` has the age only; Gold gets `age_band` |
+| `Date_birth` | `birth_date` | date | Insured's date of birth | band | ✅ as `age_at_period_start` | **Personal data.** Exact value only in Bronze and `restricted.policyholder_dates` (Unity Catalog column mask on the restricted table, step 12; Bronze not masked). Silver `policy_period` has the age only; Gold gets `age_band` |
 | `Date_driving_licence` | `licence_date` | date | Date the driving licence was issued | band | ✅ as `driving_experience_years` | **Personal data.** As above (Silver: experience years only). DQ: 31 rows after `Date_last_renewal` → quarantined `LICENCE_AFTER_RENEWAL` |
 | `Distribution_channel` | `distribution_channel` | string (`agent`/`broker`) | 0 agent, 1 insurance broker | ✅ | ✅ | |
 | `Seniority` | *(Bronze only)* | — | Total years with the insurer | ⛔ | ⛔ **snapshot** | *Observed:* constant across a contract's periods → potential end-of-data snapshot, look-ahead risk. Bronze only (DD-008, approved) |

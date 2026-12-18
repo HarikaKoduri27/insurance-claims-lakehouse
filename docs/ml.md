@@ -232,8 +232,8 @@ models and writes three Gold tables (full recompute each run):
 - Privacy: no birth or licence dates, no ages, no bands in the row-level tables. Segment
   detail appears only in the summary, with the existing rule: groups under 10 contracts
   suppressed plus complementary suppression (6 of 39 rows suppressed; smallest published
-  group 109 contracts). The row-level tables are internal; access control on them is a
-  Unity Catalog task that is **not configured**.
+  group 109 contracts). The row-level tables are internal. They are not deployed on
+  Databricks (DD-031), so no Unity Catalog control covers them yet.
 - Purpose: a prioritization list for human review. It does not decide claims, accept or
   refuse risks, or set prices, and nothing is triggered from it. Given the caveat above,
   the queue mostly ranks contracts by their recent claim history.

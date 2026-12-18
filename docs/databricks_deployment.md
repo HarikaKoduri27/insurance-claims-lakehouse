@@ -284,8 +284,9 @@ that is you, and as the Free Edition workspace owner you normally hold them alre
 | Schemas `bronze`, `silver`, `restricted`, `gold` | `USE SCHEMA`, `CREATE TABLE`, `SELECT`, `MODIFY` |
 
 Grant nothing on `restricted` or on `raw_files` to anyone else: both hold exact birth and
-driving-licence dates ([privacy review](data_privacy_review.md)). Unity Catalog masks, row
-filters and tags are **not configured** by this step.
+driving-licence dates ([privacy review](data_privacy_review.md)). Masks, tags, comments and
+the grant template were added in step 12 ([governance](governance.md)); after applying them,
+`preflight` also checks that the job identity is not masked on the restricted dates.
 
 **How the local and Databricks ingestion relate.** Only the stream source and the table
 names differ. `ingest.run` (local) and `autoloader.main` (Databricks) both call

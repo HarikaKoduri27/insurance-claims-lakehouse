@@ -192,8 +192,10 @@ same access as Silver.
 
 **Limits.** The audit covers exact recovery by addition and subtraction. It does not
 model interval bounds that non-negativity allows (a hidden cell is known to lie between
-0 and the hidden total). The threshold applies to published Gold surfaces. Unity Catalog
-access control for the internal tables is not configured.
+0 and the hidden total). The threshold applies to published Gold surfaces. In Unity
+Catalog the six published tables are tagged `published` and the fact and dimensions
+`internal`; the grant template exposes only the published ones, but no grant is applied
+(no analytics principal exists in Free Edition; see [governance](governance.md)).
 
 ## API-ready view
 

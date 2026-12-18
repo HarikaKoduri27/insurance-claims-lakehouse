@@ -1,0 +1,9 @@
+{
+  "tag_key": "claims_classification",
+  "description": "insurance-claims-lakehouse data classification. restricted: exact personal dates or raw lines that may contain them (owner only). internal: row-level or reference data without exact dates (owner only). published: aggregated Gold marts with groups under 10 contracts suppressed.",
+  "values": [
+    {"name": "restricted"},
+    {"name": "internal"},
+    {"name": "published"}
+  ]
+}

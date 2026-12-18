@@ -322,3 +322,30 @@ table object, so an `is` identity check was always false there. My first guess (
 sandbox) was wrong; I removed those workarounds once a clearer error message showed the real
 path being used, fixed it with `==`, and added a test with a pickled copy that fails on the
 old code. Then the run matched the local Docker numbers exactly, and a rerun wrote nothing.
+
+## Step 12: Unity Catalog governance
+
+**What I did.** A column mask on the exact birth and licence dates in the restricted table,
+governed tags that classify every table (restricted / internal / published) and every
+personal-data column, comments everywhere, and a grant template that exposes only the six
+suppressed Gold marts. All of it is ordered SQL run by a small runner, rerunnable, with
+offline tests that tie the classification to the tables the pipeline really creates.
+
+**What I checked first.** Free Edition has one user. Unity Catalog refuses grants to the
+workspace system groups, and there are no other groups or service principals. So I did not
+invent a `pii_reader` group: the mask uses `admins`, which holds the job identity, and the
+grants stay a template. The runner refuses system groups and account-wide principals so
+nobody applies an unsafe or impossible grant by accident.
+
+**Executed, inspected, enforced.** A successful `GRANT` or `REVOKE` proves nothing; my first
+attempt even showed `REVOKE`s "succeeding" while every `GRANT` failed. I report three
+separate things: statements that ran, configuration read back from `information_schema` and
+the permissions API, and query results that show a control working. For the mask, the owner
+sees all 53,450 dates, and a deny-all mask on a synthetic table returns NULL even to the
+owner, so masks are enforced for admins too.
+
+**What I did not claim.** I could not test a non-member, because there is no second user,
+and I say so. Bronze and the raw files still hold exact dates, protected only by ownership,
+and admins can remove masks. Lineage shows no exact-date column feeding Gold, and the job's
+preflight now fails if its identity would be masked, so masks cannot silently turn Silver
+ages into NULLs.

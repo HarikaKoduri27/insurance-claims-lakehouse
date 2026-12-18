@@ -78,7 +78,7 @@ Details, rules and results: [silver.md](silver.md).
 | Table | Grain / key | Logic |
 |---|---|---|
 | `silver.policy_period` | `contract_id, period_start_date` | Typed and renamed per the dictionary. Bronze-only columns (DD-007, DD-008) dropped. Derived: lapse flags, `observed_end_date`, `exposure_years`, `is_mature`, `period_seq`, `is_new_business`, ages and bands, `vehicle_age_years`, `power_missing`, lagged `prior_*` features, `parse_error_columns`. Incremental CDC `MERGE` on the key (DD-019). Exact `birth_date`/`licence_date` are **not** stored here. |
-| `restricted.policyholder_dates` | `contract_id` | Exact `birth_date`, `licence_date`. Unity Catalog column masks for a `pii_reader` group are **planned, not configured**. |
+| `restricted.policyholder_dates` | `contract_id` | Exact `birth_date`, `licence_date`. Unity Catalog column mask `governance.mask_exact_date` on both (step 12; reader group `admins` on Free Edition, see [governance](governance.md)). |
 | `silver.policy_period_parse_errors` | `batch_id, landing_file, landing_line_number` | Rows whose key cannot be parsed, with raw values and reason |
 | `silver.dim_contract_scd2` | `contract_version_key` (`contract_id, effective_from`) | SCD Type 2 on `annual_premium` (after taxes incl. expenses; **not earned premium**), `policies_in_force`, `lapse_count`. `effective_from`, `effective_to`, `is_current`, `change_reason`, `gap_days_before` (DD-020). The current state of a contract is `WHERE is_current`; the separate `contract_current` table from the first design was not built. |
 | `silver.claim_type_sample` | the four source values | Exact duplicates removed (132 on the real data), `source_row_count`, `is_sample = true`. **Never joined to the policy-period fact.** |

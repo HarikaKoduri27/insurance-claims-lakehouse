@@ -10,7 +10,8 @@ table names and writes the reconciliation report
 Status: **implemented and tested locally** (Delta Lake OSS, synthetic fixtures in CI,
 real data in Docker), and **run on Databricks Free Edition** on 2026-12-18 against Unity
 Catalog names with the same results ([evidence](databricks_deployment.md#first-workspace-run-2026-12-18)).
-Unity Catalog masks and grants for the restricted table are **not configured**.
+Step 12 added a Unity Catalog column mask on the restricted table's exact dates, tested as the
+owner only; no grants were applied ([governance](governance.md)).
 
 ## Architecture
 

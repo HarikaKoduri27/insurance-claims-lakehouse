@@ -34,9 +34,9 @@ outputs. Banding brings uniqueness close to zero.
 
 | Layer | Personal dates | Vehicle attributes | Access |
 |---|---|---|---|
-| Raw landing / Bronze | Exact, as published | Exact | Data engineers only |
+| Raw landing / Bronze | Exact, as published | Exact | Data engineers only. On Databricks: owner and workspace admins (no grants); not masked |
 | Silver `policy_period` | **Not stored.** Only derived `age_at_period_start` and `driving_experience_years` | Exact (needed for modelling) | Engineers, data scientists |
-| `restricted.policyholder_dates` | Exact | — | `pii_reader` group. Unity Catalog column masks return null to everyone else |
+| `restricted.policyholder_dates` | Exact | — | Reader group only; a Unity Catalog column mask returns null to everyone else. Deployed reader group: `admins` (see below) |
 | Gold, API view, dashboards | `age_band`, `experience_band` only | `vehicle_age_band`, `power_band`, `vehicle_value_band` | Analysts, BI |
 | Aggregates | — | — | Groups with fewer than 10 contracts suppressed |
 
@@ -46,6 +46,32 @@ Other controls:
   percentiles, because the true extremes describe single individuals.
 - The model uses ages and experience in years, not dates. Feature importance is
   reported on those derived features.
+
+## Deployed controls (Databricks Free Edition, step 12)
+
+The handling above is unchanged. What is actually configured in the workspace, and how
+far it was verified, is in [governance](governance.md). In short:
+
+- **Masked:** `restricted.policyholder_dates.birth_date` and `.licence_date`, with
+  `workspace.governance.mask_exact_date` (`is_member('admins')`). The planned dedicated
+  `pii_reader` group does not exist: Free Edition has one user, and Unity Catalog refuses
+  grants to its system groups. The deployed reader group is therefore `admins`, which
+  contains the owner, who is also the job's run-as identity.
+- **Enforcement tested as the owner only.** The real mask lets the owner through
+  (53,450 of 53,450 rows); a deny-all mask on a synthetic table returns NULL even to the
+  owner. A non-member was **not** tested, because no second principal exists.
+- **Not masked:** exact dates in Bronze, the Bronze quarantine and the raw Volume. They
+  are classified `restricted`, tagged, and have no grants, but the owner and workspace
+  admins can read them. They are not private to a narrower group than that.
+- **No grants applied.** The least-privilege template (published Gold tables only) waits
+  for a real analytics group.
+- **Tags and comments** classify every table and personal-data column; they contain no
+  data values.
+- **Lineage** shows exact-date columns flowing only into the restricted table and into
+  Silver ages, bands and `row_hash`; nothing from an exact-date column reaches Gold.
+
+Remaining risks (admin bypass, Silver `row_hash` over exact dates, unmasked Bronze) are
+listed in [governance](governance.md#residual-risks).
 
 ## Licence note
 
