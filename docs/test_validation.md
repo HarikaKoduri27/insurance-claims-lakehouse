@@ -77,9 +77,11 @@ rerun for step 11 because no pipeline code changed.
 
 ## Latest CI run
 
+https://github.com/HarikaKoduri27/insurance-claims-lakehouse/actions/runs/50341553267 on
+`6612466` (step 11): success, **276 passed, 27 skipped** (all 27 are the real-data tests); the
+test step took 12 min 53 s. Earlier runs: step 10,
 https://github.com/HarikaKoduri27/insurance-claims-lakehouse/actions/runs/50338500699 on
-`9ed727b` (step 10): success, **241 passed, 26 skipped** (all 26 are the real-data tests); the
-test step took 12 min 39 s. The run for the code tested in Docker,
+`9ed727b`, 241 passed and 26 skipped; and the run for the code tested in Docker,
 https://github.com/HarikaKoduri27/insurance-claims-lakehouse/actions/runs/50169294109 on
 `0dffce3`, had the same result. Ruff and SQLFluff run in the same job, before the tests.
 
